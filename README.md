@@ -33,13 +33,11 @@ Open **Path of Exile 2** to play as usual. Open **PoE 2 Gamepad** to play the sa
 
 ![Opening Path of Exile 2 starts the game alone. Opening PoE 2 Gamepad loads the controller add-on inside the same game for that session. Your installed game files stay unchanged.](docs/assets/architecture/launch.svg)
 
-### Who does what while you play
+### From launch to controller input
 
-The **add-on** reads your buttons and sticks and switches on the controller layout. **Path of Exile 2** decides what every action does and draws its own menus, skill bar and prompts.
+![PoE 2 Gamepad verifies and starts the native game. For this session only, macOS loads PoE2Gamepad.dylib from the launcher's Contents/Frameworks folder into the game process. Each frame, the add-on reads the controller and maps its inputs. The game applies your bindings and draws its menus, skill bar and prompts.](docs/assets/architecture/input.svg)
 
-![PoE 2 Gamepad passes controller input to Path of Exile 2. The game works without the add-on. Updating one app leaves the other app’s files untouched, and a new game version may need a newer add-on.](docs/assets/architecture/input.svg)
-
-### What happens when the game starts
+### How the library loads
 
 [The launcher](launcher/Game.m) checks the game’s signature and version, then starts its original executable directly through macOS (`NSTask`). It sets `DYLD_INSERT_LIBRARIES` for that launch only. This tells macOS to load `Contents/Frameworks/PoE2Gamepad.dylib` from the launcher into the game. The launcher then quits. It never asks for your login or installs a background service.
 

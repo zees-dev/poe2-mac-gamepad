@@ -1,62 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 506" width="960" height="506" role="img" aria-labelledby="title desc">
-  <title id="title">The optional controller add-on and the official game</title>
-  <desc id="desc">For one session, the Mac adapter reads the controller and the Rust core passes input to Path of Exile 2. The game handles actions and draws its own menus. It works without the add-on. Updating one app leaves the other’s files untouched. A new game version may need a newer add-on.</desc>
-  <defs>
-    <linearGradient id="bg" x2="0" y2="1">
-      <stop stop-color="#27222a"/><stop offset="1" stop-color="#141419"/>
-    </linearGradient>
-    <radialGradient id="glow">
-      <stop stop-color="#e6b96f" stop-opacity=".32"/><stop offset="1" stop-color="#e6b96f" stop-opacity="0"/>
-    </radialGradient>
-    <path id="slice" d="M-20 -53Q0 -61 20 -53L9 -24Q0 -28 -9 -24Z" stroke="#c6a469" stroke-width="1.5" fill="#332e28"/>
-  </defs>
-  <rect width="960" height="506" rx="24" fill="url(#bg)"/>
-  <rect x="11" y="11" width="938" height="484" rx="16" stroke="#655137" fill="none"/>
-  <rect x="40" y="34" width="370" height="338" rx="18" fill="#162829" stroke="#72cebc" stroke-width="2" stroke-dasharray="8 5"/>
-  <rect x="550" y="34" width="370" height="338" rx="18" fill="#302925" stroke="#d9ac64" stroke-width="2"/>
-  <g text-anchor="middle" font-family="Arial, Helvetica, sans-serif" fill="#faefd9" font-size="23">
-    <g font-weight="bold" font-size="18" letter-spacing="2.5">
-      <text x="225" y="75" fill="#8ae1cc">OPTIONAL ADD-ON</text>
-      <text x="735" y="75" fill="#e6bd77">OFFICIAL GAME</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="732" viewBox="0 0 1000 732" role="img" aria-labelledby="title desc">
+  <title id="title">How the controller library loads and passes input to Path of Exile 2</title>
+  <desc id="desc">The two apps are installed separately. PoE 2 Gamepad verifies the native client and starts it with NSTask. DYLD_INSERT_LIBRARIES points to the library in the Gamepad bundle for this launch only. The macOS loader, dyld, loads it into the game process. Each frame the Objective-C bridge reads Apple's GameController framework. Rust maps the active pad and sets the input mode. The native game reads the input, handles actions and draws the controller interface. Quitting the game unloads the library.</desc>
+  <rect width="1000" height="732" rx="18" fill="#171a21"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f3f5f8" font-size="20">
+    <!-- The app bundles are independent. The library stays inside the launcher bundle. -->
+    <text x="28" y="42" font-weight="bold" letter-spacing="2" fill="#c4cdd9">ON DISK</text>
+    <text x="972" y="42" text-anchor="end" fill="#bdc6d2">Separate installs and updates</text>
+    <rect x="28" y="64" width="492" height="139" rx="9" fill="#152f2f" stroke="#66c9b7" stroke-width="2"/>
+    <text x="49" y="101" font-weight="bold" font-size="25" fill="#96e7d5">PoE 2 Gamepad.app</text>
+    <text x="49" y="132">Launcher exits after startup</text>
+    <path d="M29 150H519" stroke="#39625f"/>
+    <text x="49" y="183" font-family="Menlo, Consolas, monospace" font-size="18" fill="#b3efe3">Contents/Frameworks/PoE2Gamepad.dylib</text>
+    <rect x="698" y="64" width="274" height="139" rx="9" fill="#2a2726" stroke="#e8be7a" stroke-width="2"/>
+    <g text-anchor="middle">
+      <text x="835" y="105" font-weight="bold" font-size="24" fill="#ffdfa7">Path of Exile 2.app</text>
+      <text x="835" y="139">Native Mac client</text>
+      <text x="835" y="171" fill="#e3d2b6">Runs independently</text>
+      <text x="609" y="114" font-size="19" font-weight="bold">Checks &amp; starts</text>
+      <text x="609" y="164" font-family="Menlo, Consolas, monospace" font-size="19" fill="#c4cdd9">NSTask</text>
     </g>
-    <g transform="translate(225 142)" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M-72 46Q-94 43 -75 -13Q-65 -55 -33 -42H33Q65 -55 75 -13Q94 43 72 46Q62 50 41 24H-41Q-62 50 -72 46Z" stroke="#85dfcd" stroke-width="3" fill="#213b3b"/>
-      <rect x="-24" y="-34" width="48" height="25" rx="5" fill="#1b1b20" stroke="#68afaa"/>
-      <g stroke="#68afaa" fill="#19191f" stroke-width="2">
-        <circle cx="-22" cy="11" r="11"/><circle cx="22" cy="11" r="11"/>
-      </g>
-      <path d="M-60 -8H-38M-49 -19V3" stroke="#a3ebdf" stroke-width="6"/>
-      <g fill="#a3ebdf">
-        <circle cx="50" cy="-18" r="3.5"/><circle cx="60" cy="-8" r="3.5"/>
-        <circle cx="50" cy="2" r="3.5"/><circle cx="40" cy="-8" r="3.5"/>
-      </g>
-      <circle cx="33" cy="-32" r="31" fill="url(#glow)"/>
-      <circle cx="33" cy="-32" r="12" fill="none" stroke="#ffda87" stroke-width="2"/>
-      <path d="M33 -35V-29" stroke="#ffe497" stroke-width="5"/>
+    <path d="M521 133H685" stroke="#c4cdd9" stroke-width="2.5"/>
+    <path d="M694 133l-13-7v14Z" fill="#c4cdd9"/>
+
+    <!-- The child environment names the bundled library. Both paths enter one process. -->
+    <path d="M382 204V366" stroke="#7ee0ce" stroke-width="2.5"/>
+    <path d="M382 377l-7-14h14Z" fill="#7ee0ce"/>
+    <text x="364" y="242" text-anchor="end" font-family="Menlo, Consolas, monospace" font-size="19" fill="#9debdc">DYLD_INSERT_LIBRARIES</text>
+    <text x="364" y="270" text-anchor="end" fill="#bdc6d2">This launch only</text>
+    <text x="400" y="242" fill="#9debdc">macOS loader (dyld)</text>
+    <text x="400" y="270" fill="#bdc6d2">Loads the library</text>
+    <path d="M826 204V366" stroke="#e8be7a" stroke-width="2.5"/>
+    <path d="M826 377l-7-14h14Z" fill="#e8be7a"/>
+    <text x="808" y="256" text-anchor="end" fill="#ffdfa7">Game executable</text>
+
+    <!-- Process boundary excludes the physical device and the launcher. -->
+    <path d="M366 305H218Q206 305 206 317V695Q206 707 218 707H960Q972 707 972 695V317Q972 305 960 305H842M398 305H810" stroke="#8391a4" stroke-width="2" fill="none"/>
+    <text x="604" y="345" text-anchor="middle" font-size="21" font-weight="bold" letter-spacing="1.5" fill="#d7deea">GAME PROCESS · ONE SESSION</text>
+
+    <rect x="228" y="381" width="308" height="304" rx="9" fill="#152f2f" stroke="#66c9b7" stroke-width="2" stroke-dasharray="8 5"/>
+    <rect x="704" y="381" width="246" height="304" rx="9" fill="#2a2726" stroke="#e8be7a" stroke-width="2"/>
+    <path d="M229 435H535M229 518H535M229 601H535" stroke="#39625f"/>
+    <path d="M374 513l8 9 8-9M374 596l8 9 8-9" stroke="#7ee0ce" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+    <path d="M705 435H949M705 518H949M705 601H949" stroke="#61513c"/>
+    <g text-anchor="middle">
+      <text x="382" y="415" font-size="22" font-weight="bold" fill="#96e7d5">PoE2Gamepad.dylib</text>
+      <text x="827" y="415" font-size="22" font-weight="bold" fill="#ffdfa7">Native game code</text>
+
+      <text x="382" y="469" font-weight="bold" font-size="22">Objective-C bridge</text>
+      <text x="382" y="497" fill="#bce1da">GameController framework</text>
+      <text x="382" y="552" font-weight="bold" font-size="22">Rust input provider</text>
+      <text x="382" y="580" fill="#bce1da">Map the active controller</text>
+      <text x="382" y="635" font-weight="bold" font-size="22">Rust input settings</text>
+      <text x="382" y="663" fill="#bce1da">Enable controller mode</text>
+
+      <text x="827" y="469" font-size="22" font-weight="bold">Game loop</text>
+      <text x="827" y="497" font-family="Menlo, Consolas, monospace" font-size="18" fill="#e3d2b6">updateClient</text>
+      <text x="827" y="552" font-size="22" font-weight="bold">Game actions</text>
+      <text x="827" y="580" fill="#e3d2b6">Apply bindings</text>
+      <text x="827" y="635" font-size="22" font-weight="bold">Menus &amp; HUD</text>
+      <text x="827" y="663" fill="#e3d2b6">Draw prompts</text>
+
+      <rect x="24" y="445" width="149" height="64" rx="8" fill="#232c3a" stroke="#99abca" stroke-width="2"/>
+      <text x="98" y="485" font-size="22" font-weight="bold">Controller</text>
+      <text x="620" y="468" font-size="19" fill="#ffdfa7">Each frame</text>
+      <text x="620" y="551" font-size="19" fill="#9debdc">Buttons &amp; axes</text>
+      <text x="620" y="634" font-size="19" fill="#9debdc">Mode &amp; layout</text>
     </g>
-    <g transform="translate(735 142) scale(.87)">
-      <use href="#slice"/><use href="#slice" transform="rotate(45)"/><use href="#slice" transform="rotate(90)"/>
-      <use href="#slice" transform="rotate(135)"/><use href="#slice" transform="rotate(180)"/>
-      <use href="#slice" transform="rotate(225)"/><use href="#slice" transform="rotate(270)"/><use href="#slice" transform="rotate(315)"/>
-      <path d="M-20 -53Q0 -61 20 -53L9 -24Q0 -28 -9 -24Z" fill="#f6cd83"/>
-      <circle r="11" fill="#f5d397"/><circle r="5" fill="#332e28"/>
-    </g>
-    <g font-family="Georgia, serif" font-size="30" font-weight="bold">
-      <text x="225" y="237">PoE 2 Gamepad</text>
-      <text x="735" y="237">Path of Exile 2</text>
-    </g>
-    <text x="225" y="277">macOS reads your input.</text>
-    <text x="225" y="307">Rust connects it to the game.</text>
-    <text x="735" y="277">Handles your actions.</text>
-    <text x="735" y="307">Draws the menus and prompts.</text>
-    <text x="225" y="348" fill="#9ee7d7" font-weight="bold" font-size="21">Runs until you quit the game</text>
-    <text x="735" y="348" fill="#f5d397" font-weight="bold" font-size="21">Works without the add-on</text>
-    <g fill="#a3ebdf" font-size="20">
-      <text x="480" y="143">Button</text>
-      <text x="480" y="168">presses</text>
-    </g>
-    <path d="M432 192H528M517 181L528 192 517 203" fill="none" stroke="#80d9c6" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
-    <text x="480" y="423" font-size="26" font-weight="bold">Updating one app leaves the other’s files untouched.</text>
-    <text x="480" y="461" fill="#e5d8c3">A new game version may need a newer add-on.</text>
+    <path d="M174 477H214" stroke="#b4c9e8" stroke-width="2.5"/>
+    <path d="M224 477l-13-7v14Z" fill="#b4c9e8"/>
+    <path d="M703 485H550" stroke="#e8be7a" stroke-width="2.5"/>
+    <path d="M540 485l13-7v14Z" fill="#e8be7a"/>
+    <path d="M537 568H690M537 651H690" stroke="#7ee0ce" stroke-width="2.5"/>
+    <path d="M700 568l-13-7v14ZM700 651l-13-7v14Z" fill="#7ee0ce"/>
   </g>
 </svg>

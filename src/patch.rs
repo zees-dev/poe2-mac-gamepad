@@ -28,6 +28,12 @@ pub const SET_MODE: usize = 0x27c607c;
 pub const SETTINGS: usize = 0x2067108;
 pub const AUTO_SWITCH: usize = 0x207b4ec;
 
+// The native keyboard transition checks the current state and auto-detection setting.
+pub(crate) const CLIENT: usize = 0x61cce40;
+pub(crate) const CLIENT_METHODS: usize = 0x4972a08;
+pub(crate) const KEYBOARD_METHOD_OFFSET: usize = 0x58;
+pub(crate) const RETURN_TO_KEYBOARD: usize = 0x814840;
+
 pub const MOUSE: i32 = 1;
 pub const CONTROLLER: i32 = 2;
 pub const WASD: i32 = 4;

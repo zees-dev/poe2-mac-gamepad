@@ -171,17 +171,19 @@ fn read(_pad: Handle) -> Option<PadState> {
     None
 }
 
-/// Sample the active pad now. When `focused` is false, `connected` and
-/// `family` are still reported but every input reads neutral.
-pub fn poll(focused: bool) -> PadState {
+/// Manual re-entry latches held controls. Automatic entry keeps the activating press.
+pub fn poll(focused: bool, manual_entry: bool) -> PadState {
     // Read outside the lock so the adapter can never re-enter it.
     let raw = with(|p| p.list.first().copied()).and_then(read);
-    with(|p| p.apply(focused, raw))
+    with(|p| {
+        p.arm |= manual_entry;
+        p.apply(focused, raw)
+    })
 }
 
 #[export_name = "PadPoll"]
 pub extern "C" fn pad_poll(focused: bool) -> PadState {
-    poll(focused)
+    poll(focused, false)
 }
 
 /// Pad.m: a controller with an extended profile connected. True when newly

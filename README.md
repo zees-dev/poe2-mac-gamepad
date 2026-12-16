@@ -19,7 +19,9 @@ Install the native Mac client from Grinding Gear Games. Each release supports a 
 1. Quit the game, unzip the [latest release](https://github.com/zees-dev/poe2-mac-gamepad/releases/latest) and open **PoE 2 Gamepad.app**. macOS may block the app because it lacks Developer ID signing and Apple notarization.
 2. The launcher looks in `~/Library/Application Support/Path of Exile 2/`. For a custom installation, click **Choose…** or enter the path to the game or its folder.
 3. Click **Play**. You can connect a controller before or after launch.
-4. In the game, select **Options → Input → Controller**. Leave the button prompts on **Auto**.
+4. In **Options → Input**, choose **Controller** and leave button prompts on **Auto**.
+
+With **Auto Input Method Detection** on, a button press or firm stick movement switches to Controller. Press a key to return to your last keyboard mode when the game allows it. Turn detection off to keep your manual choice.
 
 <p align="center"><img src="docs/assets/screenshots/launcher.webp" alt="The launcher shows the game location, a Ready to play status and an enabled Play button with no controller connected" width="640"></p>
 
@@ -47,7 +49,7 @@ The packaged app uses no shell. For the default installation, developers can run
 DYLD_INSERT_LIBRARIES="$lib" exec "$exe"
 ```
 
-The library combines two parts. A small Objective-C adapter [reads your controller](src/Pad.m) through Apple’s Game Controller framework and [calls Rust each frame](src/Bridge.m). The Rust core [tracks the active pad](src/pad.rs), [passes input and button symbols to the game](src/provider.rs) and [enables the controller menu and layout](src/settings.rs). The game handles the actions without simulated keystrokes.
+The [Mac adapter](src/Pad.m) reads your controller through Apple’s Game Controller framework. The [keyboard listener](src/Bridge.m) only notes that you pressed a key in the game window. It never records which key or sends keystrokes. The Rust core [tracks the active pad](src/pad.rs), [passes inputs and button symbols to the game](src/provider.rs) and [asks the game to switch layouts](src/settings.rs).
 
 ### Updates and removal
 
@@ -101,9 +103,9 @@ We tested one physical controller in several modes and simulated additional cont
 
 ### Known limits
 
-- Disconnecting the active controller during play can return you to login. Switch to keyboard input first. To resume, select **Controller** again or restart the game.
+- Disconnecting the active controller during play can return you to login. With detection on, press a key. Otherwise, select **WASD** or **Click to Move**. Wait for the keyboard layout before disconnecting.
 - Open menus can retain the previous button prompts until refreshed. Very short presses can be missed. Vibration is unavailable.
-- Combat and physical Xbox hardware remain untested. Two test sessions crashed on exit after visiting Credits. The cause is unknown.
+- Automatic switching was tested in pre-login Options. Switching during gameplay, combat and physical Xbox hardware remain untested. Two test sessions crashed on exit after visiting Credits. The cause is unknown.
 
 ## Build from source
 

@@ -2,14 +2,31 @@ use crate::patch::*;
 use std::ffi::c_void;
 use std::mem;
 use std::ptr;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
 // Callback globals read by the vtable-installed `change` hook. `CHANGE_METHODS`
 // lives in static memory for the process lifetime so `listener->methods` stays valid.
 static CALLBACK_BASE: AtomicUsize = AtomicUsize::new(0);
-static CALLBACK_AVAILABLE: AtomicBool = AtomicBool::new(false);
 static CHANGE_METHODS: OnceLock<[usize; METHOD_LISTENER_SLOTS]> = OnceLock::new();
+
+// The client decides whether to switch, releases the pad and restores its last keyboard mode.
+// SAFETY: call on the main thread of the verified image while its player manager is live.
+pub(crate) unsafe fn return_to_keyboard(base: usize) {
+    // SAFETY: borrow the current client only for this call. Check its table and slot first.
+    unsafe {
+        let client = read_ptr(base as *const c_void, CLIENT);
+        let methods = base + CLIENT_METHODS;
+        if has_type(base, client, CLIENT_METHODS)
+            && read_usize(methods as *const c_void, KEYBOARD_METHOD_OFFSET)
+                == base + RETURN_TO_KEYBOARD
+        {
+            let leave: unsafe extern "C" fn(*mut c_void) -> bool =
+                mem::transmute(base + RETURN_TO_KEYBOARD);
+            leave(client);
+        }
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Settings {
@@ -28,10 +45,6 @@ impl Settings {
     /// arm64 Path of Exile 2 build, and this must run on the game's main thread
     /// while the client's state and input managers are initialized.
     pub(crate) unsafe fn sync(&mut self, base: usize, mode: i32, device: u32) {
-        let available = device != 0;
-        CALLBACK_BASE.store(base, Ordering::Release);
-        CALLBACK_AVAILABLE.store(available, Ordering::Release);
-
         // SAFETY: `base + STATES` is the client's static state-manager pointer slot.
         let states = unsafe { read_ptr(base as *const c_void, STATES) };
         if !states.is_null() && (mode == CONTROLLER || mode == WASD || mode == MOUSE) {
@@ -107,7 +120,7 @@ impl Settings {
         unsafe {
             let select_row: unsafe extern "C" fn(*mut c_void, usize) -> bool =
                 mem::transmute(base.wrapping_add(SELECT_ROW) as *const ());
-            if available && mode == CONTROLLER {
+            if device != 0 && mode == CONTROLLER {
                 let refresh_devices: unsafe extern "C" fn(*mut c_void) =
                     mem::transmute(base.wrapping_add(REFRESH_DEVICES) as *const ());
                 refresh_devices(tab);
@@ -288,9 +301,7 @@ unsafe extern "C" fn change(listener: *mut Listener) {
     let selected = unsafe { chosen(base, picker) };
     // Saving "gamepad" would fall through to the Mac parser's mouse default.
     if selected == CONTROLLER {
-        if CALLBACK_AVAILABLE.load(Ordering::Acquire) {
-            crate::choose_input(CONTROLLER);
-        }
+        crate::choose_input(CONTROLLER);
     } else {
         // SAFETY: `CHANGE_METHOD` is the original slot-4 handler for `MethodListener`.
         unsafe {
@@ -335,6 +346,7 @@ unsafe fn observe_choice(base: usize, tab: *mut c_void, picker: *mut c_void) -> 
     let valid = unsafe { has_type(base, listener.cast::<c_void>(), METHOD_LISTENER) }
         && unsafe { ptr::read_unaligned(ptr::addr_of!((*listener).owner)) } == tab;
     if valid {
+        CALLBACK_BASE.store(base, Ordering::Release);
         let table = CHANGE_METHODS.get_or_init(|| {
             let src = base.wrapping_add(METHOD_LISTENER) as *const [usize; METHOD_LISTENER_SLOTS];
             // SAFETY: Verified `METHOD_LISTENER` vtable has at least `METHOD_LISTENER_SLOTS` words.

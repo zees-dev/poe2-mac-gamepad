@@ -3,11 +3,11 @@ use crate::{
     pad,
     patch::*,
     provider::{self, Frame},
-    settings::Settings,
+    settings::{self, Settings},
     CHOICE,
 };
 use std::{
-    io::Write,
+    io::{stderr, Write},
     sync::atomic::{AtomicU8, Ordering},
 };
 
@@ -43,11 +43,7 @@ impl Game {
 
     fn set_mode(&self, mode: i32) {
         (self.set)(mode);
-        let _ = writeln!(
-            std::io::stderr(),
-            "[poe2-gamepad] input mode={}",
-            (self.mode)()
-        );
+        let _ = writeln!(stderr(), "[poe2-gamepad] input mode={}", (self.mode)());
     }
 
     fn select(&self, mut mode: i32, fallback: i32, device: u32) {
@@ -75,43 +71,25 @@ impl Game {
     }
 }
 
-#[derive(Default)]
-struct Input {
-    keyboard_only: bool,
-    last_keyboard: i32,
-    previous: Frame,
-}
-
-impl Input {
-    fn enabled(&mut self, choice: i32, mode: i32, focused: bool) -> bool {
-        if choice != 0 {
-            self.keyboard_only = choice != CONTROLLER;
-        }
-        if matches!(mode, MOUSE | WASD) {
-            self.last_keyboard = mode;
-        }
-        focused && !self.keyboard_only
-    }
-
-    fn wants_pad(&self, now: Frame, choice: i32, mode: i32, auto: impl FnOnce() -> bool) -> bool {
-        now.device != 0
-            && !self.keyboard_only
-            && (choice == CONTROLLER
-                || (mode == CONTROLLER && now.device != self.previous.device)
-                || (now.activated(self.previous) && auto()))
-    }
+// The Mac client handles keyboard return but cannot select a controller on its own.
+fn wants_pad(choice: i32, mode: i32, prev: Frame, now: Frame, auto: impl FnOnce() -> bool) -> bool {
+    now.device != 0
+        && (choice == CONTROLLER
+            || (mode == CONTROLLER && now.device != prev.device)
+            || (mode != CONTROLLER && now.activated(prev) && auto()))
 }
 
 #[derive(Default)]
 pub(crate) struct Session {
     installed: Option<Game>,
     stopped: bool,
-    input: Input,
+    last_keyboard: i32,
+    previous: Frame,
     settings: Settings,
 }
 
 impl Session {
-    pub(crate) unsafe fn tick(&mut self, base: usize, focused: bool) {
+    pub(crate) unsafe fn tick(&mut self, base: usize, focused: bool, key_pressed: bool) {
         // SAFETY: the two initialization bytes are in the verified image.
         // Acquire pairs with the client's publication of the managers.
         let ready = |offset: usize| unsafe {
@@ -125,75 +103,69 @@ impl Session {
             if !unsafe { provider::install(base) } {
                 self.stopped = true;
                 let _ = writeln!(
-                    std::io::stderr(),
+                    stderr(),
                     "[poe2-gamepad] unexpected gamepad provider, leaving client alone"
                 );
                 return;
             }
             self.installed = Some(unsafe { Game::bind(base) });
-            let _ = writeln!(
-                std::io::stderr(),
-                "[poe2-gamepad] native input provider ready"
-            );
+            let _ = writeln!(stderr(), "[poe2-gamepad] native input provider ready");
         }
         let Some(game) = &self.installed else { return };
         let choice = CHOICE.swap(0, Ordering::AcqRel);
         let mode = (game.mode)();
-        let state = pad::poll(self.input.enabled(choice, mode, focused));
+        if matches!(mode, MOUSE | WASD) {
+            self.last_keyboard = mode;
+        }
+        let state = pad::poll(focused, choice == CONTROLLER && mode != CONTROLLER);
         let now = Frame::from(state);
         provider::publish(now);
-        if now.device != self.input.previous.device {
+        if now.device != self.previous.device {
             let status = if state.connected {
                 "connected"
             } else {
                 "disconnected"
             };
-            let _ = writeln!(
-                std::io::stderr(),
-                "[poe2-gamepad] {status}, family={}",
-                state.family
-            );
+            let family = state.family;
+            let _ = writeln!(stderr(), "[poe2-gamepad] {status}, family={family}");
         }
         if ready(PLAYERS_READY) {
-            if choice != 0 && self.input.keyboard_only {
+            let auto = || (game.auto)((game.settings)());
+            if matches!(choice, MOUSE | WASD) {
                 (game.assign)(base + PLAYERS, PLAYER, 0);
                 game.set_mode(choice);
-            } else if self
-                .input
-                .wants_pad(now, choice, mode, || (game.auto)((game.settings)()))
-            {
-                game.select(mode, self.input.last_keyboard, now.device);
+            } else if wants_pad(choice, mode, self.previous, now, auto) {
+                game.select(mode, self.last_keyboard, now.device);
+            } else if focused && key_pressed && mode == CONTROLLER && choice == 0 {
+                // SAFETY: verified image, main thread, both managers ready.
+                unsafe { settings::return_to_keyboard(base) };
             }
             // SAFETY: both managers are ready. UI objects are used only on this tick.
             unsafe { self.settings.sync(base, (game.mode)(), now.device) };
         }
-        self.input.previous = now;
+        self.previous = now;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
-    fn keyboard_lock_and_auto_detection() {
-        let mut input = Input::default();
-        let pad = Frame::from(pad::PadState {
-            connected: true,
-            buttons: 1,
-            ..Default::default()
-        });
-        assert!(!input.enabled(0, WASD, false));
-        assert!(input.enabled(0, WASD, true));
-        assert!(!input.wants_pad(pad, 0, WASD, || false));
-        assert!(input.wants_pad(pad, 0, WASD, || true));
-        assert!(!input.enabled(MOUSE, CONTROLLER, true));
-        assert!(!input.enabled(0, WASD, true));
-        assert!(!input.wants_pad(pad, 0, WASD, || true));
-        assert!(input.enabled(CONTROLLER, WASD, true));
-        assert!(input.wants_pad(pad, CONTROLLER, WASD, || false));
-        assert_eq!(input.last_keyboard, WASD);
-        assert!(input.wants_pad(pad, 0, CONTROLLER, || false));
-        input.previous = pad;
-        assert!(!input.wants_pad(pad, 0, CONTROLLER, || true));
+    fn fresh_pad_input_follows_auto_detection() {
+        let pad = |buttons| {
+            Frame::from(pad::PadState {
+                connected: true,
+                buttons,
+                ..Default::default()
+            })
+        };
+        let (idle, press) = (pad(0), pad(1));
+        assert!(!wants_pad(0, WASD, press, press, || true));
+        assert!(wants_pad(0, WASD, idle, press, || true));
+        assert!(!wants_pad(0, MOUSE, idle, press, || false));
+        assert!(wants_pad(CONTROLLER, MOUSE, idle, press, || false));
+        assert!(wants_pad(0, CONTROLLER, Frame::default(), press, || false));
+        assert!(!wants_pad(0, CONTROLLER, idle, press, || true));
     }
 }

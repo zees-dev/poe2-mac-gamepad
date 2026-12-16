@@ -12,4 +12,6 @@ Run `make patch-check` from this checkout. For a custom install use `make patch-
 
 For a new signed client, verify each address, call signature, layout and callback slot against that version before changing the identity. Check [game.rs](../src/game.rs), [provider.rs](../src/provider.rs) and [settings.rs](../src/settings.rs) if the ABI changed. The native bridge checks the loaded image and update method, and Rust checks the original provider table before switching it.
 
+Check the client object, its method table and the keyboard return method in `src/patch.rs`. The game checks whether it can switch and restores its last keyboard mode. Test both directions with **Auto Input Method Detection** on and off, including after manually choosing WASD.
+
 A matching hash alone cannot validate those assumptions. Even a passing offline check cannot prove that the new game handles input correctly. Before declaring support, confirm the input picker, prompts, gameplay HUD, pause menu and keyboard return in an authorized session. Keep unknown versions blocked until verified.

@@ -25,11 +25,11 @@ thread_local! {
 /// Called only by the verified Objective-C update hook on the main thread.
 /// The executable stays mapped for the lifetime of the game.
 #[no_mangle]
-unsafe extern "C" fn pg_frame(base: usize, focused: bool) {
+unsafe extern "C" fn pg_frame(base: usize, focused: bool, key_pressed: bool) {
     let _ = SESSION.try_with(|session| {
         if let Ok(mut session) = session.try_borrow_mut() {
             // SAFETY: the native entry has checked the image and update method.
-            unsafe { session.tick(base, focused) }
+            unsafe { session.tick(base, focused, key_pressed) }
         }
     });
 }

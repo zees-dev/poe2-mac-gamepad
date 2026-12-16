@@ -13,4 +13,4 @@ Work in `zees-dev/poe2-mac-gamepad`. Release only on the user's explicit instruc
 gh workflow run release.yml --ref main -f tag="$tag" -f expected_sha="$sha" -f notes="$notes"
 ```
 
-4. Track that exact run with `gh run watch <id> --exit-status`. Inspect the release notes, asset names and tag commit. Require a successful **Verify published assets** job. Report the release and run URLs, tag, SHA, bump rationale, ZIP digest and actual attestation status. On failure, report any existing tag or release and the failed step. Never retry publication, move a tag or overwrite assets automatically.
+4. Track that exact run with `gh run watch <id> --exit-status`. Check the release notes, tag commit, versioned DMG and SHA256SUMS. Require a successful **Verify published assets** job. Report the release and run URLs, tag, SHA, bump rationale, DMG digest and actual attestation status. On failure, report any existing tag or release and the failed step. Never retry publication, move a tag or overwrite assets automatically.

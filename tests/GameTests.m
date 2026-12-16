@@ -53,7 +53,7 @@ static void TestPaths(void) {
 }
 
 static void TestBadPaths(void) {
-    CHECK(Says(PGCheckLaunch(PGDefaultGamePath()), @"Extract a fresh copy"));
+    CHECK(Says(PGCheckLaunch(PGDefaultGamePath()), @"Install a fresh copy"));
     CHECK(Says(PGCheckGame(@"Games/Path of Exile 2.app", NULL), @"full path"));
     CHECK(Says(PGCheckGame(In(@"missing"), NULL), @"No game found"));
     [fm createDirectoryAtPath:In(@"Empty Folder") withIntermediateDirectories:YES attributes:nil error:NULL];
@@ -117,7 +117,7 @@ static void TestRunning(void) {
     CHECK(running == (Run(@"/usr/bin/pgrep", @[@"-ix", @"Path of Exile 2"]) == 0));
     // Safe either way: the guard refuses, or this unbundled binary has no library.
     NSString *message = PGLaunchGame(In(@"missing"));
-    CHECK(Says(message, running ? @"Quit Path of Exile 2" : @"Extract a fresh copy"));
+    CHECK(Says(message, running ? @"Quit Path of Exile 2" : @"Install a fresh copy"));
     printf("note: game %s\n", running ? "running, guard verified" : "not running, guard not exercised");
 }
 
@@ -136,21 +136,21 @@ static void TestLauncher(void) {
     [fm copyItemAtPath:built toPath:[host stringByAppendingPathComponent:Library] error:NULL];
     CHECK(Run(@"/usr/bin/codesign", @[@"--force", @"--sign", @"-", host]) == 0);
     CHECK(CheckLauncher(host, &lib) == nil && [lib isEqualToString:[host stringByAppendingPathComponent:Library]]);
-    CHECK(Says(CheckLauncher(root, NULL), @"Extract a fresh copy"));
+    CHECK(Says(CheckLauncher(root, NULL), @"Install a fresh copy"));
 
     NSString *damaged = [Clone(host, In(@"Damaged.app")) stringByAppendingPathComponent:Library];
     NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:damaged];
     [handle seekToEndOfFile];
     [handle writeData:[NSData dataWithBytes:"x" length:1]];
     [handle closeFile];
-    CHECK(Says(CheckLauncher(In(@"Damaged.app"), NULL), @"Extract a fresh copy"));
+    CHECK(Says(CheckLauncher(In(@"Damaged.app"), NULL), @"Install a fresh copy"));
 
     CHECK([fm removeItemAtPath:[Clone(host, In(@"Missing.app")) stringByAppendingPathComponent:Library] error:NULL]);
-    CHECK(Says(CheckLauncher(In(@"Missing.app"), NULL), @"Extract a fresh copy"));
+    CHECK(Says(CheckLauncher(In(@"Missing.app"), NULL), @"Install a fresh copy"));
 
     NSString *linked = [Clone(host, In(@"Linked.app")) stringByAppendingPathComponent:Library];
     CHECK([fm removeItemAtPath:linked error:NULL] && [fm createSymbolicLinkAtPath:linked withDestinationPath:built error:NULL]);
-    CHECK(Says(CheckLauncher(In(@"Linked.app"), NULL), @"Extract a fresh copy"));
+    CHECK(Says(CheckLauncher(In(@"Linked.app"), NULL), @"Install a fresh copy"));
 
     CHECK(Clone(host, In(@"Co:lon/Host.app")) != nil);
     CHECK(Says(CheckLauncher(In(@"Co:lon/Host.app"), NULL), @"colon"));

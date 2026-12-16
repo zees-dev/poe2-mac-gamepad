@@ -16,7 +16,9 @@ PoE 2 Gamepad enables the controller support already built into Path of Exile 2 
 
 Install the native Mac client from Grinding Gear Games. Each release supports a specific game version. The Steam version is unsupported.
 
-1. Quit the game, unzip the [latest release](https://github.com/zees-dev/poe2-mac-gamepad/releases/latest) and open **PoE 2 Gamepad.app**. macOS may block the app because it lacks Developer ID signing and Apple notarization.
+Quit the game and open the `.dmg` from the [latest release](https://github.com/zees-dev/poe2-mac-gamepad/releases/latest). Drag **PoE 2 Gamepad** to **Applications**, then eject the disk image. For v0.3.0 and earlier, unzip the download and drag the app to **Applications**.
+
+1. Open **PoE 2 Gamepad** from **Applications**. macOS may block the app because it lacks Developer ID signing and Apple notarization.
 2. The launcher looks in `~/Library/Application Support/Path of Exile 2/`. For a custom installation, click **Choose…** or enter the path to the game or its folder.
 3. Click **Play**. You can connect a controller before or after launch.
 4. In **Options → Input**, choose **Controller** and leave button prompts on **Auto**.
@@ -118,7 +120,7 @@ make -j4 check
 make package
 ```
 
-The app and ZIP are in `dist/`. After a game update, run `make patch-check` to check your installation without starting the game. See [patch maintenance](docs/patches.md) for what this verifies.
+The app and DMG are in `dist/`. After a game update, run `make patch-check` to check your installation without starting the game. See [patch maintenance](docs/patches.md) for what this verifies.
 
 [Release guide](docs/releases.md) · [Workflow](.github/workflows/release.yml) · [Release skill](.agents/skills/poe2-release/SKILL.md)
 

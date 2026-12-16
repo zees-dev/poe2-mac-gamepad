@@ -89,7 +89,7 @@ static NSString *CheckLauncher(NSString *bundle, NSString **library) {
     NSString *real = Real(bundle), *lib = [real stringByAppendingPathComponent:Library];
     if ([lib containsString:@":"]) return @"Move the launcher to a folder without a colon in its path.";
     if (!real || ![Real(lib) isEqualToString:lib] || !Signed(real, kSecCSCheckNestedCode, nil) || !Signed(lib, 0, nil))
-        return @"The launcher or its controller library is missing or damaged. Extract a fresh copy of the launcher.";
+        return @"The launcher or its controller library is missing or damaged. Install a fresh copy of the launcher.";
     if (library) *library = lib;
     return nil;
 }

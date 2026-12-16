@@ -29,7 +29,7 @@ jobs:
       contents: read
     outputs:
       tag: ${{ steps.version.outputs.tag }}
-      zip: ${{ steps.package.outputs.zip }}
+      dmg: ${{ steps.package.outputs.dmg }}
       digest: ${{ steps.package.outputs.digest }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
@@ -59,7 +59,7 @@ jobs:
           fi
           tag=$(tools/release-tag "$REQUESTED" < "$RUNNER_TEMP/tags")
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - name: Test, package and check the extracted app
+      - name: Test, package and check the app copied from the DMG
         id: package
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
@@ -69,16 +69,16 @@ jobs:
           make -j4 check
           make package
           cd dist
-          set -- PoE2-Gamepad-"$RELEASE_TAG"-macOS-arm64-*.zip
+          set -- PoE2-Gamepad-"$RELEASE_TAG"-macOS-arm64-*.dmg
           test "$#" = 1 && test -s "$1" || exit 1
           shasum -a 256 "$1" > SHA256SUMS
-          printf 'zip=%s\ndigest=%s\n' "$1" "$(cut -d ' ' -f1 SHA256SUMS)" >> "$GITHUB_OUTPUT"
+          printf 'dmg=%s\ndigest=%s\n' "$1" "$(cut -d ' ' -f1 SHA256SUMS)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
           name: mac-${{ github.run_attempt }}
           path: |
-            dist/${{ steps.package.outputs.zip }}
+            dist/${{ steps.package.outputs.dmg }}
             dist/SHA256SUMS
           if-no-files-found: error
           compression-level: 0
@@ -92,7 +92,7 @@ jobs:
       contents: read
     env:
       TAG: ${{ needs.build.outputs.tag }}
-      ZIP: ${{ needs.build.outputs.zip }}
+      DMG: ${{ needs.build.outputs.dmg }}
       SHA256: ${{ needs.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,12 +106,11 @@ jobs:
       - name: Rebuild independently and compare every file inside the app
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          printf '%s  %s\n' "$SHA256" "$ZIP" | shasum -a 256 -c -
-          ditto -x -k "$ZIP" extracted
+          printf '%s  %s\n' "$SHA256" "$DMG" | shasum -a 256 -c -
           rustc --version --verbose
           cargo --version
           RELEASE_TAG="$TAG" make -j4 package
-          diff -rq "dist/PoE 2 Gamepad.app" "extracted/PoE 2 Gamepad.app"
+          RELEASE_TAG="$TAG" tools/verify-dmg "$DMG" "dist/PoE 2 Gamepad.app"
 
   publish:
     needs: [build, compare]
@@ -123,7 +122,7 @@ jobs:
       attestations: write
     env:
       TAG: ${{ needs.build.outputs.tag }}
-      ZIP: ${{ needs.build.outputs.zip }}
+      DMG: ${{ needs.build.outputs.dmg }}
       SHA256: ${{ needs.build.outputs.digest }}
       ATTEST: ${{ !github.event.repository.private || vars.PRIVATE_ATTESTATIONS == 'true' }}
     outputs:
@@ -138,7 +137,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRIVATE: ${{ github.event.repository.private }}
         run: |
-          printf '%s  %s\n' "$SHA256" "$ZIP" | cmp - SHA256SUMS
+          printf '%s  %s\n' "$SHA256" "$DMG" | cmp - SHA256SUMS
           sha256sum -c SHA256SUMS
           repo="repos/$GITHUB_REPOSITORY"
           test "$(gh api "$repo" --jq .private)" = "$PRIVATE"
@@ -147,7 +146,7 @@ jobs:
         if: env.ATTEST == 'true'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: ${{ env.ZIP }}
+          subject-path: ${{ env.DMG }}
           create-storage-record: false
       - name: Reserve a new tag and publish with generated notes
         id: release
@@ -159,7 +158,7 @@ jobs:
           repo="repos/$GITHUB_REPOSITORY"
           test "$(gh api "$repo" --jq .private)" = "$PRIVATE"
           test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          build=${ZIP##*-}
+          build=${DMG##*-}
           cat > notes.md <<EOF
           > Unofficial third-party extension. GGG has not approved it. Use may violate the terms and risk account termination. Use at your own risk.
 
@@ -167,14 +166,16 @@ jobs:
 
           ${HIGHLIGHTS:-See the GitHub change log below.}
 
+          Open the DMG, drag **PoE 2 Gamepad** to **Applications**, then eject the disk image.
+
           ## Compatibility
 
-          Apple Silicon • macOS 13+ launcher • native PoE 2 Mac client from GGG (build ${build%.zip} only).
+          Apple Silicon • macOS 13+ launcher • native PoE 2 Mac client from GGG (build ${build%.dmg} only).
           The app is ad hoc signed and has not been notarized by Apple.
 
           EOF
           gh api -X POST "$repo/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
-          gh release create "$TAG" "$ZIP" SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+          gh release create "$TAG" "$DMG" SHA256SUMS --repo "$GITHUB_REPOSITORY" \
             --verify-tag --target "$GITHUB_SHA" --title "PoE 2 Gamepad $TAG" \
             --notes-file notes.md --generate-notes
           echo "attested=$ATTEST" >> "$GITHUB_OUTPUT"
@@ -189,34 +190,34 @@ jobs:
       attestations: read
     env:
       TAG: ${{ needs.build.outputs.tag }}
-      ZIP: ${{ needs.build.outputs.zip }}
+      DMG: ${{ needs.build.outputs.dmg }}
       SHA256: ${{ needs.build.outputs.digest }}
     steps:
-      - name: Download fresh copies and check source, checksum, signature and version
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download fresh copies and check the tag and checksum
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           repo="repos/$GITHUB_REPOSITORY"
           test "$(gh api "$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ZIP" --pattern SHA256SUMS
-          printf '%s  %s\n' "$SHA256" "$ZIP" | cmp - SHA256SUMS
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$DMG" --pattern SHA256SUMS
+          printf '%s  %s\n' "$SHA256" "$DMG" | cmp - SHA256SUMS
           shasum -a 256 -c SHA256SUMS
-          ditto -x -k "$ZIP" extracted
-          app="extracted/PoE 2 Gamepad.app"
-          codesign --verify --strict --deep "$app"
-          codesign --verify --strict "$app/Contents/Frameworks/PoE2Gamepad.dylib"
-          for key in CFBundleShortVersionString CFBundleVersion; do
-            test "$(plutil -extract "$key" raw "$app/Contents/Info.plist")" = "${TAG#v}"
-          done
+      - name: Verify the Applications shortcut, signatures and version
+        run: RELEASE_TAG="$TAG" tools/verify-dmg "$DMG"
       - name: Verify the signer and exact source commit
         if: needs.publish.outputs.attested == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh attestation verify "$ZIP" --repo "$GITHUB_REPOSITORY" \
+          gh attestation verify "$DMG" --repo "$GITHUB_REPOSITORY" \
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
             --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
       - name: Record verified download
         run: |
           echo "Verified [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG) at $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-          echo "SHA-256 of $ZIP is $SHA256" >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA-256 of $DMG is $SHA256" >> "$GITHUB_STEP_SUMMARY"

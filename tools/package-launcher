@@ -3,7 +3,7 @@
 # test drivers and must never be copied into the app.
 set -eu
 cd "$(dirname "$0")/.."
-# RELEASE_TAG=vX.Y.Z stamps the staged bundle version and names the archive.
+# RELEASE_TAG=vX.Y.Z stamps the staged bundle version and names the disk image.
 version=
 if [ -n "${RELEASE_TAG+set}" ]; then
     if [ "$(tools/release-tag "$RELEASE_TAG" </dev/null)" != "$RELEASE_TAG" ]; then
@@ -22,16 +22,13 @@ cleanup_stage() {
     rm -rf "$stage"
 }
 trap cleanup_stage EXIT
-bundle="$stage/$app"
+bundle="$stage/image/$app"
 contents="$bundle/Contents"
 exe=PoE2GamepadLauncher
 lib=PoE2Gamepad.dylib
 build=$(awk -F '"' '/^#define POE_BUILD / {print $2}' .build/Patch.h)
-zip="PoE2-Gamepad-macOS-arm64-$build.zip"
 case $build in ''|*[!0-9]*) echo "Invalid POE_BUILD." >&2; exit 1 ;; esac
-if [ -n "$version" ]; then
-    zip="PoE2-Gamepad-$RELEASE_TAG-macOS-arm64-$build.zip"
-fi
+dmg="PoE2-Gamepad${RELEASE_TAG:+-$RELEASE_TAG}-macOS-arm64-$build.dmg"
 mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources"
 install -m 755 ".build/launcher/$exe" "$contents/MacOS/$exe"
 install -m 755 ".build/$lib" "$contents/Frameworks/$lib"
@@ -55,17 +52,11 @@ sign_app_code() {
 sign_app_code "$contents/Frameworks/$lib"
 sign_app_code "$bundle"
 codesign --verify --strict --deep "$bundle"
-ditto -c -k --keepParent --norsrc "$bundle" "$stage/$zip"
+ln -s /Applications "$stage/image/Applications"
+hdiutil create -quiet -format UDZO -fs HFS+ -volname "PoE 2 Gamepad" \
+    -srcfolder "$stage/image" "$stage/$dmg"
+tools/verify-dmg "$stage/$dmg" "$bundle"
 
-# Verify the archive after relocation, including handling of spaces.
-copy="$stage/Extracted app"
-ditto -x -k "$stage/$zip" "$copy"
-codesign --verify --strict --deep "$copy/$app"
-test -x "$copy/$app/Contents/MacOS/$exe"
-cmp "$contents/Frameworks/$lib" "$copy/$app/Contents/Frameworks/$lib"
-if [ -n "$version" ]; then
-    test "$(plutil -extract CFBundleVersion raw "$copy/$app/Contents/Info.plist")" = "$version"
-fi
 if [ -e "dist/$app" ]; then
     if [ -L "dist/$app" ] || [ "$(plutil -extract CFBundleIdentifier raw "dist/$app/Contents/Info.plist")" != io.github.zees-dev.PoE2Gamepad ]; then
         echo "Move the existing dist/$app aside before packaging." >&2
@@ -74,6 +65,6 @@ if [ -e "dist/$app" ]; then
     mv "dist/$app" "$stage/previous.app"
 fi
 mv "$bundle" "dist/$app"
-mv "$stage/$zip" "dist/$zip"
+mv "$stage/$dmg" "dist/$dmg"
 printf 'Built %s\n' "dist/$app"
-shasum -a 256 "dist/$zip"
+shasum -a 256 "dist/$dmg"

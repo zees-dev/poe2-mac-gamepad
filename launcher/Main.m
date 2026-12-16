@@ -9,6 +9,10 @@ static NSString *const Running = @"Path of Exile 2 is already running. Quit the 
 static NSString *const Location = @"GamePath";
 static NSString *const Direct = @"DirectLaunch";
 
+static const CGFloat WindowWidth = 640;
+static const CGFloat WindowMinHeight = 440;
+static const CGFloat SidebarWidth = 221;
+
 static NSString *SavedPath(NSUserDefaults *prefs) {
     NSString *path = [[prefs stringForKey:Location] stringByTrimmingCharactersInSet:
                       NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -21,6 +25,13 @@ static BOOL DirectEnabled(NSUserDefaults *prefs) {
 
 static BOOL PGShouldAutoLaunch(NSUserDefaults *prefs, BOOL option, BOOL running) {
     return !option && !running && SavedPath(prefs) && DirectEnabled(prefs);
+}
+
+static NSColor *RGB(uint32_t hex, CGFloat alpha) {
+    return [NSColor colorWithSRGBRed:((hex >> 16) & 0xFF) / 255.0
+                               green:((hex >> 8) & 0xFF) / 255.0
+                                blue:(hex & 0xFF) / 255.0
+                               alpha:alpha];
 }
 
 static NSMenu *AddMenu(NSMenu *bar, NSString *title) {
@@ -49,37 +60,430 @@ static NSMenu *MainMenu(id target) {
     return bar;
 }
 
-static NSStackView *Stack(NSArray *views, BOOL vertical, CGFloat spacing) {
-    NSStackView *stack = [NSStackView stackViewWithViews:views];
-    stack.orientation = vertical ? NSUserInterfaceLayoutOrientationVertical : NSUserInterfaceLayoutOrientationHorizontal;
-    stack.alignment = vertical ? NSLayoutAttributeLeading : NSLayoutAttributeCenterY;
-    stack.spacing = spacing;
-    return stack;
+static void DrawRadialGlow(NSPoint center, CGFloat rx, CGFloat ry, uint32_t hex, CGFloat alpha) {
+    NSGraphicsContext *ctx = NSGraphicsContext.currentContext;
+    [ctx saveGraphicsState];
+    NSAffineTransform *t = [NSAffineTransform transform];
+    [t translateXBy:center.x yBy:center.y];
+    [t scaleXBy:rx yBy:ry];
+    [t concat];
+    NSGradient *glow = [[NSGradient alloc] initWithColorsAndLocations:
+                        RGB(hex, alpha), 0.0,
+                        RGB(hex, alpha * 0.42), 0.45,
+                        RGB(hex, 0.0), 1.0, nil];
+    [glow drawFromCenter:NSZeroPoint radius:0 toCenter:NSZeroPoint radius:1 options:0];
+    [ctx restoreGraphicsState];
 }
 
-static NSTextField *Detail(NSString *text) {
+static void DrawStar(NSPoint c, CGFloat r, uint32_t hex, CGFloat alpha) {
+    CGFloat i = r * 0.22;
+    NSPoint corners[] = {{0,-r}, {i,-i}, {r,0}, {i,i}, {0,r}, {-i,i}, {-r,0}, {-i,-i}};
+    NSBezierPath *star = [NSBezierPath bezierPath];
+    for (int j = 0; j < 8; j++) corners[j] = NSMakePoint(c.x + corners[j].x, c.y + corners[j].y);
+    [star appendBezierPathWithPoints:corners count:8];
+    [star closePath];
+    [RGB(hex, alpha) setFill];
+    [star fill];
+}
+
+@interface PGSidebarView : NSView
+@end
+@implementation PGSidebarView
+- (BOOL)isFlipped { return YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    NSRect b = self.bounds;
+    [NSGraphicsContext.currentContext saveGraphicsState];
+    [NSBezierPath clipRect:b];
+    NSGradient *bg = [[NSGradient alloc] initWithColorsAndLocations:
+                      RGB(0x141932, 1), 0.0,
+                      RGB(0x161124, 1), 0.52,
+                      RGB(0x1D0E18, 1), 1.0, nil];
+    [bg drawFromPoint:NSMakePoint(0, 0) toPoint:NSMakePoint(NSWidth(b), NSHeight(b)) options:0];
+
+    DrawRadialGlow(NSMakePoint(110, 121), 132, 132, 0x3B6EE0, 0.28);
+    DrawRadialGlow(NSMakePoint(119, 184), 124, 124, 0xC92235, 0.22);
+
+    NSPoint ring = NSMakePoint(110, 126);
+    NSBezierPath *axis = [NSBezierPath bezierPath];
+    [axis moveToPoint:NSMakePoint(ring.x, 34)];
+    [axis lineToPoint:NSMakePoint(ring.x, 220)];
+    axis.lineWidth = 0.6;
+    [RGB(0xDFC48F, 0.18) setStroke];
+    [axis stroke];
+
+    NSBezierPath *innerRing = [NSBezierPath bezierPathWithOvalInRect:
+                               NSMakeRect(ring.x - 72, ring.y - 72, 144, 144)];
+    innerRing.lineWidth = 0.75;
+    [RGB(0xDFC48F, 0.28) setStroke];
+    [innerRing stroke];
+
+    NSBezierPath *outerRing = [NSBezierPath bezierPathWithOvalInRect:
+                               NSMakeRect(ring.x - 87, ring.y - 87, 174, 174)];
+    outerRing.lineWidth = 0.65;
+    CGFloat dash[] = {2.5, 4.5};
+    [outerRing setLineDash:dash count:2 phase:0];
+    [RGB(0x96BEFF, 0.22) setStroke];
+    [outerRing stroke];
+
+    DrawStar(NSMakePoint(110, 54), 4.5, 0xFAF0D4, 0.80);
+    DrawStar(NSMakePoint(37, 105), 3.5, 0x9CC4FF, 0.68);
+    DrawStar(NSMakePoint(183, 147), 4.0, 0xFFB4AC, 0.68);
+
+    DrawRadialGlow(NSMakePoint(110, 126), 58, 58, 0x030208, 0.42);
+    [NSGraphicsContext.currentContext restoreGraphicsState];
+}
+@end
+
+@interface PGSeamView : NSView
+@end
+@implementation PGSeamView
+- (BOOL)isFlipped { return YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    NSRect b = self.bounds;
+    NSGradient *seam = [[NSGradient alloc] initWithColorsAndLocations:
+                        RGB(0xDFC48F, 0.08), 0.0,
+                        RGB(0xDFC48F, 0.38), 0.25,
+                        RGB(0xDFC48F, 0.38), 0.75,
+                        RGB(0xDFC48F, 0.08), 1.0, nil];
+    [seam drawInRect:b angle:90];
+}
+@end
+
+@interface PGWorkspaceView : NSView
+@property (weak) NSButton *playButton;
+@end
+@implementation PGWorkspaceView
+- (BOOL)isFlipped { return YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    NSRect b = self.bounds;
+    [NSGraphicsContext.currentContext saveGraphicsState];
+    [NSBezierPath clipRect:b];
+    NSGradient *bg = [[NSGradient alloc] initWithStartingColor:RGB(0x181820, 1) endingColor:RGB(0x111118, 1)];
+    [bg drawFromPoint:NSMakePoint(0, 0) toPoint:NSMakePoint(0, NSHeight(b)) options:0];
+    DrawRadialGlow(NSMakePoint(NSWidth(b) - 99, NSHeight(b) - 60), 165, 105, 0x2E63D9, 0.16);
+    if (_playButton.enabled) {
+        NSRect pf = [self convertRect:_playButton.bounds fromView:_playButton];
+        DrawRadialGlow(NSMakePoint(NSMidX(pf), NSMidY(pf) + 2), NSWidth(pf) * 0.56, NSHeight(pf) * 1.15, 0x3B79F5, 0.30);
+    }
+    [NSGraphicsContext.currentContext restoreGraphicsState];
+}
+@end
+
+@interface PGCardView : NSView
+@property NSColor *fillColor, *borderColor;
+@property CGFloat cornerRadius, topHighlightAlpha;
+@property BOOL drawsShadow;
+@property (weak) NSControl *focusTarget;
+@end
+@implementation PGCardView
+- (BOOL)isFlipped { return YES; }
+- (BOOL)mouseDownCanMoveWindow { return !_focusTarget && [super mouseDownCanMoveWindow]; }
+- (void)mouseDown:(NSEvent *)event {
+    if (_focusTarget && _focusTarget.enabled) [self.window makeFirstResponder:_focusTarget];
+    else [super mouseDown:event];
+}
+- (void)drawRect:(NSRect)dirtyRect {
+    NSRect r = NSInsetRect(self.bounds, 0.5, 0.5);
+    NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:r xRadius:_cornerRadius yRadius:_cornerRadius];
+
+    [NSGraphicsContext.currentContext saveGraphicsState];
+    if (_drawsShadow) {
+        NSShadow *shadow = [NSShadow new];
+        shadow.shadowColor = RGB(0x030206, 0.42);
+        shadow.shadowBlurRadius = 8;
+        shadow.shadowOffset = NSMakeSize(0, -3);
+        [shadow set];
+    }
+    [_fillColor setFill];
+    [path fill];
+    [NSGraphicsContext.currentContext restoreGraphicsState];
+
+    if (_topHighlightAlpha > 0) {
+        NSRect bar = NSMakeRect(NSMinX(r) + _cornerRadius, NSMinY(r) + 0.75,
+                                NSWidth(r) - _cornerRadius * 2, 1.0);
+        [NSGraphicsContext.currentContext saveGraphicsState];
+        [NSBezierPath clipRect:bar];
+        NSGradient *hl = [[NSGradient alloc] initWithColorsAndLocations:
+                          RGB(0x9CC2FF, 0.0), 0.0,
+                          RGB(0x9CC2FF, _topHighlightAlpha), 0.18,
+                          RGB(0x9CC2FF, _topHighlightAlpha), 0.82,
+                          RGB(0x9CC2FF, 0.0), 1.0, nil];
+        [hl drawFromPoint:NSMakePoint(NSMinX(bar), NSMinY(bar))
+                  toPoint:NSMakePoint(NSMaxX(bar), NSMinY(bar)) options:0];
+        [NSGraphicsContext.currentContext restoreGraphicsState];
+    }
+
+    [_borderColor setStroke];
+    path.lineWidth = 0.9;
+    [path stroke];
+}
+@end
+
+// The editable text is inset inside a larger rounded field.
+@interface PGPathField : NSTextField
+@end
+@implementation PGPathField
+- (NSRect)focusRingMaskBounds {
+    NSView *well = self.superview;
+    return well ? [self convertRect:well.bounds fromView:well] : self.bounds;
+}
+- (void)drawFocusRingMask {
+    [[NSBezierPath bezierPathWithRoundedRect:self.focusRingMaskBounds xRadius:7 yRadius:7] fill];
+}
+@end
+
+@interface PGHairlineView : NSView
+@end
+@implementation PGHairlineView
+- (void)drawRect:(NSRect)dirtyRect {
+    [RGB(0xFFFFFF, 0.09) setFill];
+    NSRectFillUsingOperation(self.bounds, NSCompositingOperationSourceOver);
+}
+@end
+
+@interface PGStatusBadge : NSView
+@property NSColor *haloColor;
+@end
+@implementation PGStatusBadge
+- (BOOL)isFlipped { return YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    if (!_haloColor) return;
+    NSRect b = self.bounds;
+    NSPoint c = NSMakePoint(NSMidX(b), NSMidY(b));
+    NSGradient *g = [[NSGradient alloc] initWithColorsAndLocations:
+                     [_haloColor colorWithAlphaComponent:0.28], 0.0,
+                     [_haloColor colorWithAlphaComponent:0.14], 0.62,
+                     [_haloColor colorWithAlphaComponent:0.0], 1.0, nil];
+    [g drawFromCenter:c radius:0 toCenter:c radius:NSWidth(b) * 0.5 options:0];
+}
+@end
+
+typedef NS_ENUM(NSInteger, PGButtonStyle) {
+    PGButtonStylePlay,
+    PGButtonStyleSecondary,
+    PGButtonStyleSubtle,
+};
+
+@interface PGButton : NSButton
+@property PGButtonStyle style;
+@property BOOL hovered;
+@property NSTrackingArea *hoverArea;
+@property (weak) NSView *glowHost;
+@end
+@implementation PGButton
+- (BOOL)isFlipped { return YES; }
+- (NSEdgeInsets)alignmentRectInsets { return NSEdgeInsetsZero; }
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    if (_hoverArea) return;
+    NSTrackingAreaOptions opts = NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect;
+    _hoverArea = [[NSTrackingArea alloc] initWithRect:NSZeroRect options:opts owner:self userInfo:nil];
+    [self addTrackingArea:_hoverArea];
+}
+- (void)mouseEntered:(NSEvent *)event { _hovered = YES; [self setNeedsDisplay:YES]; }
+- (void)mouseExited:(NSEvent *)event { _hovered = NO; [self setNeedsDisplay:YES]; }
+- (void)setEnabled:(BOOL)enabled {
+    [super setEnabled:enabled];
+    [_glowHost setNeedsDisplay:YES];
+    [self setNeedsDisplay:YES];
+}
+- (void)drawRect:(NSRect)dirtyRect {
+    NSRect b = self.bounds;
+    BOOL on = self.enabled;
+    BOOL down = self.cell.isHighlighted && on;
+    BOOL over = _hovered && on && !down;
+
+    if (_style == PGButtonStylePlay) {
+        NSRect r = NSInsetRect(b, 1.0, 1.0);
+        CGFloat rad = 11;
+        NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:r xRadius:rad yRadius:rad];
+        [NSGraphicsContext.currentContext saveGraphicsState];
+        [path addClip];
+        NSGradient *fill = on
+            ? [[NSGradient alloc] initWithColorsAndLocations:
+               RGB(down ? 0x3265CC : (over ? 0x4E88FA : 0x407CF2), 1), 0.0,
+               RGB(down ? 0x1F439E : (over ? 0x2F5CC9 : 0x2650B8), 1), 0.52,
+               RGB(down ? 0x152462 : (over ? 0x203587 : 0x1A2C74), 1), 1.0, nil]
+            : [[NSGradient alloc] initWithStartingColor:RGB(0x232434, 1) endingColor:RGB(0x1B1C29, 1)];
+        [fill drawFromPoint:NSMakePoint(NSMinX(r), NSMinY(r)) toPoint:NSMakePoint(NSMaxX(r), NSMaxY(r)) options:0];
+        [NSGraphicsContext.currentContext restoreGraphicsState];
+
+        if (on) {
+            NSBezierPath *rim = [NSBezierPath bezierPath];
+            [rim moveToPoint:NSMakePoint(NSMinX(r) + rad + 2, NSMinY(r) + 1.7)];
+            [rim lineToPoint:NSMakePoint(NSMaxX(r) - rad - 2, NSMinY(r) + 1.7)];
+            rim.lineWidth = 0.9;
+            [RGB(0xC8E2FF, down ? 0.32 : 0.52) setStroke];
+            [rim stroke];
+
+            [NSGraphicsContext.currentContext saveGraphicsState];
+            NSBezierPath *outer = [NSBezierPath bezierPathWithRoundedRect:r xRadius:rad yRadius:rad];
+            NSBezierPath *inner = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(r, 1.2, 1.2) xRadius:rad - 1.2 yRadius:rad - 1.2];
+            [outer appendBezierPath:inner];
+            outer.windingRule = NSWindingRuleEvenOdd;
+            [outer addClip];
+            NSGradient *gold = [[NSGradient alloc] initWithColorsAndLocations:
+                                RGB(0xF3E2BA, 0.95), 0.0,
+                                RGB(0xC6A466, 0.95), 0.48,
+                                RGB(0x7A5D2E, 0.95), 1.0, nil];
+            [gold drawFromPoint:NSMakePoint(NSMinX(r), NSMinY(r)) toPoint:NSMakePoint(NSMaxX(r), NSMaxY(r)) options:0];
+            [NSGraphicsContext.currentContext restoreGraphicsState];
+        } else {
+            [RGB(0x36364A, 1) setStroke];
+            path.lineWidth = 1.0;
+            [path stroke];
+        }
+
+        NSColor *fg = on ? NSColor.whiteColor : RGB(0x73748A, 1);
+        NSDictionary *attrs = @{
+            NSFontAttributeName: [NSFont systemFontOfSize:16.5 weight:NSFontWeightSemibold],
+            NSForegroundColorAttributeName: fg,
+            NSKernAttributeName: @(0.15),
+        };
+        NSSize ts = [self.title sizeWithAttributes:attrs];
+        CGFloat triW = 13, triH = 15, gap = 10;
+        CGFloat totalW = triW + gap + ts.width;
+        CGFloat sx = floor((NSWidth(b) - totalW) * 0.5);
+        CGFloat cy = NSMidY(b);
+
+        NSBezierPath *tri = [NSBezierPath bezierPath];
+        [tri moveToPoint:NSMakePoint(sx, cy - triH * 0.5)];
+        [tri lineToPoint:NSMakePoint(sx, cy + triH * 0.5)];
+        [tri lineToPoint:NSMakePoint(sx + triW, cy)];
+        [tri closePath];
+        [fg setFill];
+        [tri fill];
+
+        [self.title drawAtPoint:NSMakePoint(sx + triW + gap, floor(cy - ts.height * 0.5) - 0.5) withAttributes:attrs];
+        return;
+    }
+
+    BOOL secondary = (_style == PGButtonStyleSecondary);
+    CGFloat rad = secondary ? 7.0 : 6.0;
+    NSRect r = NSInsetRect(b, 0.5, 0.5);
+    NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:r xRadius:rad yRadius:rad];
+
+    [NSGraphicsContext.currentContext saveGraphicsState];
+    [path addClip];
+    if (on) {
+        NSColor *top = secondary ? RGB(down ? 0x292837 : (over ? 0x3C3B4E : 0x343344), 1)
+                                 : RGB(down ? 0x252433 : (over ? 0x353447 : 0x2D2C3D), 1);
+        NSColor *bot = secondary ? RGB(down ? 0x1F1E2A : (over ? 0x2B2A39 : 0x242330), 1)
+                                 : RGB(down ? 0x1D1C28 : (over ? 0x262535 : 0x22212E), 1);
+        NSGradient *g = [[NSGradient alloc] initWithStartingColor:top endingColor:bot];
+        [g drawFromPoint:NSMakePoint(0, NSMinY(r)) toPoint:NSMakePoint(0, NSMaxY(r)) options:0];
+    } else {
+        [RGB(0x201F2A, 1) setFill];
+        [path fill];
+    }
+    [NSGraphicsContext.currentContext restoreGraphicsState];
+
+    if (on && secondary) {
+        NSBezierPath *hl = [NSBezierPath bezierPath];
+        [hl moveToPoint:NSMakePoint(NSMinX(r) + rad, NSMinY(r) + 0.9)];
+        [hl lineToPoint:NSMakePoint(NSMaxX(r) - rad, NSMinY(r) + 0.9)];
+        hl.lineWidth = 0.8;
+        [RGB(0xFFFFFF, 0.16) setStroke];
+        [hl stroke];
+    }
+
+    NSColor *stroke = on ? RGB(secondary ? 0x5F5B75 : 0x504D66, 1) : RGB(0x363547, 1);
+    [stroke setStroke];
+    path.lineWidth = 0.9;
+    [path stroke];
+
+    NSColor *textColor = on ? RGB(secondary ? 0xF5F1E9 : 0xECE7DF, 1) : RGB(0x6F6D82, 1);
+    NSDictionary *attrs = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:secondary ? 12.75 : 11.25 weight:NSFontWeightMedium],
+        NSForegroundColorAttributeName: textColor,
+    };
+    NSSize ts = [self.title sizeWithAttributes:attrs];
+    [self.title drawAtPoint:NSMakePoint(floor((NSWidth(b) - ts.width) * 0.5),
+                                        floor((NSHeight(b) - ts.height) * 0.5) - 0.5)
+             withAttributes:attrs];
+}
+@end
+
+@interface PGCheckbox : NSButton
+@end
+@implementation PGCheckbox
+- (BOOL)isFlipped { return YES; }
+- (NSEdgeInsets)alignmentRectInsets { return NSEdgeInsetsZero; }
+- (NSSize)intrinsicContentSize {
+    NSDictionary *attrs = @{ NSFontAttributeName: [NSFont systemFontOfSize:13.5 weight:NSFontWeightMedium] };
+    NSSize ts = [self.title sizeWithAttributes:attrs];
+    return NSMakeSize(ceil(20 + 10 + ts.width), 22);
+}
+- (void)drawRect:(NSRect)dirtyRect {
+    BOOL checked = (self.state == NSControlStateValueOn);
+    BOOL on = self.enabled;
+    BOOL down = self.cell.isHighlighted && on;
+    NSRect box = NSMakeRect(0.5, floor((NSHeight(self.bounds) - 20) * 0.5) + 0.5, 19.5, 19.5);
+    NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:box xRadius:5 yRadius:5];
+
+    [NSGraphicsContext.currentContext saveGraphicsState];
+    [path addClip];
+    if (checked) {
+        NSGradient *g = [[NSGradient alloc] initWithColorsAndLocations:
+                         RGB(down ? 0x3162C4 : 0x407CF2, on ? 1 : 0.45), 0.0,
+                         RGB(down ? 0x1E4099 : 0x2650B8, on ? 1 : 0.45), 0.52,
+                         RGB(down ? 0x15245F : 0x1A2C74, on ? 1 : 0.45), 1.0, nil];
+        [g drawFromPoint:NSMakePoint(NSMinX(box), NSMinY(box)) toPoint:NSMakePoint(NSMaxX(box), NSMaxY(box)) options:0];
+    } else {
+        [RGB(down ? 0x1B1A29 : 0x11111A, on ? 1 : 0.6) setFill];
+        [path fill];
+    }
+    [NSGraphicsContext.currentContext restoreGraphicsState];
+
+    [RGB(checked ? 0xC6DFFF : 0x4C4964, checked ? (on ? 0.65 : 0.3) : (on ? 1 : 0.5)) setStroke];
+    path.lineWidth = 0.9;
+    [path stroke];
+
+    if (checked) {
+        NSBezierPath *tick = [NSBezierPath bezierPath];
+        [tick moveToPoint:NSMakePoint(NSMinX(box) + 4.8, NSMinY(box) + 9.9)];
+        [tick lineToPoint:NSMakePoint(NSMinX(box) + 8.6, NSMinY(box) + 13.7)];
+        [tick lineToPoint:NSMakePoint(NSMinX(box) + 14.9, NSMinY(box) + 6.1)];
+        tick.lineWidth = 2.1;
+        tick.lineCapStyle = NSLineCapStyleRound;
+        tick.lineJoinStyle = NSLineJoinStyleRound;
+        [[NSColor colorWithWhite:1 alpha:on ? 1 : 0.5] setStroke];
+        [tick stroke];
+    }
+
+    NSDictionary *attrs = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:13.5 weight:NSFontWeightMedium],
+        NSForegroundColorAttributeName: RGB(0xF4EFE6, on ? 1 : 0.5),
+    };
+    NSSize ts = [self.title sizeWithAttributes:attrs];
+    [self.title drawAtPoint:NSMakePoint(30, floor((NSHeight(self.bounds) - ts.height) * 0.5) - 0.5) withAttributes:attrs];
+}
+@end
+
+static void AddSubviews(NSView *parent, NSArray<NSView *> *views) {
+    for (NSView *view in views) {
+        view.translatesAutoresizingMaskIntoConstraints = NO;
+        [parent addSubview:view];
+    }
+}
+
+static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight weight, NSColor *color) {
     NSTextField *label = [NSTextField wrappingLabelWithString:text];
-    label.font = [NSFont systemFontOfSize:12];
-    label.textColor = NSColor.secondaryLabelColor;
+    label.font = [NSFont systemFontOfSize:size weight:weight];
+    label.textColor = color;
     [label setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
     [label setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationVertical];
     return label;
 }
 
-static NSStackView *StatusRow(NSImageView *icon, NSTextField *text) {
-    [icon.widthAnchor constraintEqualToConstant:18].active = YES;
-    [icon.heightAnchor constraintEqualToConstant:18].active = YES;
-    NSStackView *row = Stack(@[icon, text], NO, 7);
-    row.alignment = NSLayoutAttributeTop;
-    return row;
-}
-
 @interface PGLauncherApp : NSObject <NSApplicationDelegate, NSTextFieldDelegate>
 @property NSUserDefaults *defaults;
 @property NSWindow *window;
-@property NSTextField *pathField, *gameStatusLabel, *controllerStatusLabel;
+@property NSTextField *pathField, *gameStatusLabel, *controllerStatusLabel, *buildLabel;
 @property NSImageView *gameIcon, *controllerIcon;
 @property NSButton *chooseButton, *useDefaultButton, *playButton, *directLaunchCheckbox;
+@property PGStatusBadge *gameBadge;
+@property PGWorkspaceView *workspace;
 @property dispatch_queue_t work;
 @property NSUInteger revision;
 @property BOOL optionHeld, launching;
@@ -110,7 +514,9 @@ static NSStackView *StatusRow(NSImageView *icon, NSTextField *text) {
     }
 }
 
-- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender { return YES; }
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender {
+    return YES;
+}
 
 - (void)showSettings {
     BOOL first = !_window;
@@ -121,101 +527,287 @@ static NSStackView *StatusRow(NSImageView *icon, NSTextField *text) {
 
 - (NSWindow *)loadWindow {
     if (_window) return _window;
-    NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable;
-    _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 544, 300) styleMask:style
-                                           backing:NSBackingStoreBuffered defer:NO];
+    NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                              NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView;
+    _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, WindowWidth, WindowMinHeight)
+                                          styleMask:style backing:NSBackingStoreBuffered defer:NO];
     _window.title = Title;
     _window.titleVisibility = NSWindowTitleHidden;
     _window.titlebarAppearsTransparent = YES;
+    _window.movableByWindowBackground = YES;
+    _window.backgroundColor = RGB(0x111118, 1);
+    _window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     _window.releasedWhenClosed = NO;
 
-    NSImageView *icon = [NSImageView imageViewWithImage:NSApp.applicationIconImage];
-    icon.imageScaling = NSImageScaleProportionallyUpOrDown;
-    [icon.widthAnchor constraintEqualToConstant:56].active = YES;
-    [icon.heightAnchor constraintEqualToConstant:56].active = YES;
-    NSTextField *name = [NSTextField labelWithString:Title];
-    name.font = [NSFont systemFontOfSize:20 weight:NSFontWeightSemibold];
-    NSView *header = Stack(@[icon, Stack(@[name, Detail(@"Controller support for the standalone Mac client")], YES, 2)], NO, 10);
+    NSView *content = _window.contentView;
+    content.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
 
-    NSTextField *label = [NSTextField labelWithString:@"Game location"];
-    label.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
-    _useDefaultButton = [NSButton buttonWithTitle:@"Use Default" target:self action:@selector(useDefaultClicked:)];
-    _useDefaultButton.controlSize = NSControlSizeSmall;
-    NSStackView *location = Stack(@[label, [NSView new], _useDefaultButton], NO, 6);
-    _pathField = [NSTextField textFieldWithString:@""];
-    _pathField.accessibilityLabel = label.stringValue;
-    _pathField.bezelStyle = NSTextFieldRoundedBezel;
-    _pathField.font = [NSFont systemFontOfSize:12];
+    PGSidebarView *sidebar = [PGSidebarView new];
+    PGSeamView *seam = [PGSeamView new];
+    _workspace = [PGWorkspaceView new];
+    AddSubviews(content, @[sidebar, seam, _workspace]);
+
+    NSImageView *icon = [NSImageView new];
+    icon.image = NSApp.applicationIconImage;
+    icon.imageScaling = NSImageScaleProportionallyUpOrDown;
+
+    NSTextField *name = [NSTextField labelWithString:Title];
+    name.font = [NSFont systemFontOfSize:19.5 weight:NSFontWeightSemibold];
+    name.textColor = RGB(0xF8F1E3, 1);
+    name.alignment = NSTextAlignmentCenter;
+
+    NSTextField *subtitle = WrappingLabel(@"Controller support for the\nstandalone Mac client",
+                                          11.0, NSFontWeightRegular, RGB(0xABA5B8, 1));
+    subtitle.alignment = NSTextAlignmentCenter;
+
+    PGCardView *statusCard = [PGCardView new];
+    statusCard.fillColor = RGB(0x0C0B14, 0.66);
+    statusCard.borderColor = RGB(0x3D3854, 1);
+    statusCard.cornerRadius = 10;
+    statusCard.topHighlightAlpha = 0.20;
+
+    _gameBadge = [PGStatusBadge new];
+    _gameIcon = [NSImageView new];
+    _gameIcon.imageScaling = NSImageScaleProportionallyUpOrDown;
+    AddSubviews(_gameBadge, @[_gameIcon]);
+
+    _gameStatusLabel = WrappingLabel(@"Checking the game…", 12.0, NSFontWeightSemibold, RGB(0xF4EFE6, 1));
+    _buildLabel = [NSTextField labelWithString:@"Build " POE_BUILD];
+    _buildLabel.font = [NSFont monospacedSystemFontOfSize:10.0 weight:NSFontWeightMedium];
+    _buildLabel.textColor = RGB(0xA5B7B0, 1);
+    _buildLabel.hidden = YES;
+
+    NSStackView *gameText = [NSStackView stackViewWithViews:@[_gameStatusLabel, _buildLabel]];
+    gameText.orientation = NSUserInterfaceLayoutOrientationVertical;
+    gameText.alignment = NSLayoutAttributeLeading;
+    gameText.spacing = 2;
+
+    PGHairlineView *statusRule = [PGHairlineView new];
+
+    _controllerIcon = [NSImageView new];
+    _controllerIcon.imageScaling = NSImageScaleProportionallyDown;
+    _controllerStatusLabel = WrappingLabel(@"", 11.0, NSFontWeightRegular, RGB(0xABA6BC, 1));
+
+    AddSubviews(statusCard, @[_gameBadge, gameText, statusRule, _controllerIcon, _controllerStatusLabel]);
+    AddSubviews(sidebar, @[icon, name, subtitle, statusCard]);
+
+    NSTextField *locLabel = [NSTextField labelWithString:@"Game location"];
+    locLabel.font = [NSFont systemFontOfSize:14.0 weight:NSFontWeightSemibold];
+    locLabel.textColor = RGB(0xF2ECE2, 1);
+
+    PGButton *useDefault = [PGButton buttonWithTitle:@"Use Default" target:self action:@selector(useDefaultClicked:)];
+    useDefault.style = PGButtonStyleSubtle;
+    useDefault.bordered = NO;
+    _useDefaultButton = useDefault;
+
+    PGCardView *pathWell = [PGCardView new];
+    pathWell.fillColor = RGB(0x0B0B12, 1);
+    pathWell.borderColor = RGB(0x403D56, 1);
+    pathWell.cornerRadius = 7;
+
+    _pathField = [PGPathField new];
+    _pathField.accessibilityLabel = locLabel.stringValue;
+    _pathField.bordered = NO;
+    _pathField.bezeled = NO;
+    _pathField.drawsBackground = NO;
+    _pathField.focusRingType = NSFocusRingTypeExterior;
+    _pathField.font = [NSFont systemFontOfSize:11.5 weight:NSFontWeightRegular];
+    _pathField.textColor = RGB(0xECE7DF, 1);
     _pathField.usesSingleLineMode = YES;
     _pathField.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    _pathField.placeholderString = PGDefaultGamePath().stringByAbbreviatingWithTildeInPath;
+    _pathField.placeholderAttributedString = [[NSAttributedString alloc]
+        initWithString:PGDefaultGamePath().stringByAbbreviatingWithTildeInPath
+            attributes:@{
+                NSFontAttributeName: _pathField.font,
+                NSForegroundColorAttributeName: RGB(0x706D84, 1),
+            }];
     _pathField.stringValue = (SavedPath(_defaults) ?: PGDefaultGamePath()).stringByAbbreviatingWithTildeInPath;
     _pathField.delegate = self;
     [_pathField setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-    _chooseButton = [NSButton buttonWithTitle:@"Choose…" target:self action:@selector(chooseGame:)];
-    NSStackView *pathRow = Stack(@[_pathField, _chooseButton], NO, 8);
+    pathWell.focusTarget = _pathField;
+    AddSubviews(pathWell, @[_pathField]);
 
-    _gameIcon = [NSImageView new];
-    _controllerIcon = [NSImageView new];
-    _gameStatusLabel = Detail(@"Checking the game…");
-    _gameStatusLabel.textColor = NSColor.labelColor;
-    _controllerStatusLabel = Detail(@"");
-    NSStackView *game = StatusRow(_gameIcon, _gameStatusLabel);
-    NSStackView *pad = StatusRow(_controllerIcon, _controllerStatusLabel);
-    NSStackView *status = Stack(@[game, pad], YES, 6);
-    status.translatesAutoresizingMaskIntoConstraints = NO;
-    NSBox *box = [NSBox new];
-    box.titlePosition = NSNoTitle;
-    box.contentViewMargins = NSMakeSize(12, 10);
-    NSView *inner = box.contentView;
-    [inner addSubview:status];
+    PGButton *choose = [PGButton buttonWithTitle:@"Choose…" target:self action:@selector(chooseGame:)];
+    choose.style = PGButtonStyleSecondary;
+    choose.bordered = NO;
+    _chooseButton = choose;
+
+    PGCardView *directCard = [PGCardView new];
+    directCard.fillColor = RGB(0x1E1D29, 1);
+    directCard.borderColor = RGB(0x38364C, 1);
+    directCard.cornerRadius = 10;
+    directCard.topHighlightAlpha = 0.22;
+    directCard.drawsShadow = YES;
+
+    PGCheckbox *direct = [[PGCheckbox alloc] initWithFrame:NSZeroRect];
+    [direct setButtonType:NSButtonTypeSwitch];
+    direct.title = @"Open the game directly next time";
+    direct.target = self;
+    direct.action = @selector(directChanged:);
+    direct.bordered = NO;
+    direct.state = DirectEnabled(_defaults) ? NSControlStateValueOn : NSControlStateValueOff;
+    _directLaunchCheckbox = direct;
+
+    NSTextField *help = WrappingLabel(@"Hold Option when opening this app\nto change settings.",
+                                      11.75, NSFontWeightRegular, RGB(0xA4A0B6, 1));
+    AddSubviews(directCard, @[_directLaunchCheckbox, help]);
+
+    PGHairlineView *dockRule = [PGHairlineView new];
+
+    PGButton *play = [PGButton buttonWithTitle:@"Play" target:self action:@selector(playClicked:)];
+    play.style = PGButtonStylePlay;
+    play.bordered = NO;
+    play.keyEquivalent = @"\r";
+    play.enabled = NO;
+    play.glowHost = _workspace;
+    _playButton = play;
+    _workspace.playButton = play;
+
+    AddSubviews(_workspace, @[locLabel, _useDefaultButton, pathWell, _chooseButton, directCard, dockRule, _playButton]);
+
+    NSLayoutConstraint *preferredHeight = [content.heightAnchor constraintEqualToConstant:WindowMinHeight];
+    preferredHeight.priority = NSLayoutPriorityDefaultLow;
+    // Keep extra space above the card when the status text shrinks.
+    NSLayoutConstraint *compactCard = [statusCard.heightAnchor constraintEqualToConstant:0];
+    compactCard.priority = NSLayoutPriorityDefaultLow - 1;
+
     [NSLayoutConstraint activateConstraints:@[
-        [status.topAnchor constraintEqualToAnchor:inner.topAnchor],
-        [status.leadingAnchor constraintEqualToAnchor:inner.leadingAnchor],
-        [status.trailingAnchor constraintEqualToAnchor:inner.trailingAnchor],
-        [status.bottomAnchor constraintEqualToAnchor:inner.bottomAnchor],
-        [game.widthAnchor constraintEqualToAnchor:status.widthAnchor],
-        [pad.widthAnchor constraintEqualToAnchor:status.widthAnchor],
+        [content.widthAnchor constraintEqualToConstant:WindowWidth],
+        [content.heightAnchor constraintGreaterThanOrEqualToConstant:WindowMinHeight],
+        preferredHeight, compactCard,
+
+        [sidebar.topAnchor constraintEqualToAnchor:content.topAnchor],
+        [sidebar.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
+        [sidebar.bottomAnchor constraintEqualToAnchor:content.bottomAnchor],
+        [sidebar.widthAnchor constraintEqualToConstant:SidebarWidth],
+
+        [seam.topAnchor constraintEqualToAnchor:content.topAnchor],
+        [seam.leadingAnchor constraintEqualToAnchor:sidebar.trailingAnchor],
+        [seam.bottomAnchor constraintEqualToAnchor:content.bottomAnchor],
+        [seam.widthAnchor constraintEqualToConstant:1],
+
+        [_workspace.topAnchor constraintEqualToAnchor:content.topAnchor],
+        [_workspace.leadingAnchor constraintEqualToAnchor:seam.trailingAnchor],
+        [_workspace.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
+        [_workspace.bottomAnchor constraintEqualToAnchor:content.bottomAnchor],
+
+        [icon.centerXAnchor constraintEqualToAnchor:sidebar.centerXAnchor],
+        [icon.topAnchor constraintEqualToAnchor:sidebar.topAnchor constant:65],
+        [icon.widthAnchor constraintEqualToConstant:114],
+        [icon.heightAnchor constraintEqualToConstant:114],
+
+        [name.topAnchor constraintEqualToAnchor:icon.bottomAnchor constant:8],
+        [name.leadingAnchor constraintEqualToAnchor:sidebar.leadingAnchor constant:12],
+        [name.trailingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:-12],
+
+        [subtitle.topAnchor constraintEqualToAnchor:name.bottomAnchor constant:5],
+        [subtitle.leadingAnchor constraintEqualToAnchor:sidebar.leadingAnchor constant:14],
+        [subtitle.trailingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:-14],
+
+        [statusCard.leadingAnchor constraintEqualToAnchor:sidebar.leadingAnchor constant:17],
+        [statusCard.trailingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:-17],
+        [statusCard.topAnchor constraintGreaterThanOrEqualToAnchor:subtitle.bottomAnchor constant:16],
+        [statusCard.bottomAnchor constraintEqualToAnchor:sidebar.bottomAnchor constant:-26],
+
+        [_gameBadge.leadingAnchor constraintEqualToAnchor:statusCard.leadingAnchor constant:10],
+        [_gameBadge.topAnchor constraintEqualToAnchor:statusCard.topAnchor constant:20],
+        [_gameBadge.widthAnchor constraintEqualToConstant:24],
+        [_gameBadge.heightAnchor constraintEqualToConstant:24],
+
+        [_gameIcon.centerXAnchor constraintEqualToAnchor:_gameBadge.centerXAnchor],
+        [_gameIcon.centerYAnchor constraintEqualToAnchor:_gameBadge.centerYAnchor],
+        [_gameIcon.widthAnchor constraintEqualToConstant:20],
+        [_gameIcon.heightAnchor constraintEqualToConstant:20],
+
+        [gameText.leadingAnchor constraintEqualToAnchor:_gameBadge.trailingAnchor constant:7],
+        [gameText.trailingAnchor constraintEqualToAnchor:statusCard.trailingAnchor constant:-12],
+        [gameText.topAnchor constraintEqualToAnchor:statusCard.topAnchor constant:19],
+        [_gameStatusLabel.widthAnchor constraintEqualToAnchor:gameText.widthAnchor],
+
+        [statusRule.topAnchor constraintGreaterThanOrEqualToAnchor:gameText.bottomAnchor constant:15],
+        [statusRule.topAnchor constraintGreaterThanOrEqualToAnchor:_gameBadge.bottomAnchor constant:16],
+        [statusRule.leadingAnchor constraintEqualToAnchor:statusCard.leadingAnchor constant:11],
+        [statusRule.trailingAnchor constraintEqualToAnchor:statusCard.trailingAnchor constant:-11],
+        [statusRule.heightAnchor constraintEqualToConstant:1],
+
+        [_controllerIcon.leadingAnchor constraintEqualToAnchor:statusCard.leadingAnchor constant:11],
+        [_controllerIcon.centerYAnchor constraintEqualToAnchor:_controllerStatusLabel.centerYAnchor],
+        [_controllerIcon.widthAnchor constraintEqualToConstant:22],
+        [_controllerIcon.heightAnchor constraintEqualToConstant:18],
+
+        [_controllerStatusLabel.leadingAnchor constraintEqualToAnchor:_gameBadge.trailingAnchor constant:7],
+        [_controllerStatusLabel.trailingAnchor constraintEqualToAnchor:statusCard.trailingAnchor constant:-10],
+        [_controllerStatusLabel.topAnchor constraintEqualToAnchor:statusRule.bottomAnchor constant:18],
+        [_controllerStatusLabel.bottomAnchor constraintEqualToAnchor:statusCard.bottomAnchor constant:-18],
+
+        [locLabel.leadingAnchor constraintEqualToAnchor:_workspace.leadingAnchor constant:28],
+        [locLabel.centerYAnchor constraintEqualToAnchor:_useDefaultButton.centerYAnchor],
+
+        [_useDefaultButton.topAnchor constraintEqualToAnchor:_workspace.topAnchor constant:64],
+        [_useDefaultButton.trailingAnchor constraintEqualToAnchor:_workspace.trailingAnchor constant:-28],
+        [_useDefaultButton.widthAnchor constraintEqualToConstant:88],
+        [_useDefaultButton.heightAnchor constraintEqualToConstant:24],
+
+        [pathWell.topAnchor constraintEqualToAnchor:_useDefaultButton.bottomAnchor constant:12],
+        [pathWell.leadingAnchor constraintEqualToAnchor:_workspace.leadingAnchor constant:28],
+        [pathWell.heightAnchor constraintEqualToConstant:37],
+
+        [_pathField.leadingAnchor constraintEqualToAnchor:pathWell.leadingAnchor constant:11],
+        [_pathField.trailingAnchor constraintEqualToAnchor:pathWell.trailingAnchor constant:-11],
+        [_pathField.centerYAnchor constraintEqualToAnchor:pathWell.centerYAnchor],
+
+        [_chooseButton.leadingAnchor constraintEqualToAnchor:pathWell.trailingAnchor constant:8],
+        [_chooseButton.trailingAnchor constraintEqualToAnchor:_workspace.trailingAnchor constant:-28],
+        [_chooseButton.centerYAnchor constraintEqualToAnchor:pathWell.centerYAnchor],
+        [_chooseButton.widthAnchor constraintEqualToConstant:88],
+        [_chooseButton.heightAnchor constraintEqualToConstant:37],
+
+        [directCard.topAnchor constraintEqualToAnchor:pathWell.bottomAnchor constant:35],
+        [directCard.leadingAnchor constraintEqualToAnchor:_workspace.leadingAnchor constant:28],
+        [directCard.trailingAnchor constraintEqualToAnchor:_workspace.trailingAnchor constant:-28],
+
+        [_directLaunchCheckbox.topAnchor constraintEqualToAnchor:directCard.topAnchor constant:25],
+        [_directLaunchCheckbox.leadingAnchor constraintEqualToAnchor:directCard.leadingAnchor constant:19],
+        [_directLaunchCheckbox.trailingAnchor constraintLessThanOrEqualToAnchor:directCard.trailingAnchor constant:-18],
+
+        [help.topAnchor constraintEqualToAnchor:_directLaunchCheckbox.bottomAnchor constant:13],
+        [help.leadingAnchor constraintEqualToAnchor:directCard.leadingAnchor constant:49],
+        [help.trailingAnchor constraintEqualToAnchor:directCard.trailingAnchor constant:-18],
+        [help.bottomAnchor constraintEqualToAnchor:directCard.bottomAnchor constant:-24],
+
+        [dockRule.topAnchor constraintGreaterThanOrEqualToAnchor:directCard.bottomAnchor constant:24],
+        [dockRule.leadingAnchor constraintEqualToAnchor:_workspace.leadingAnchor constant:28],
+        [dockRule.trailingAnchor constraintEqualToAnchor:_workspace.trailingAnchor constant:-28],
+        [dockRule.heightAnchor constraintEqualToConstant:1],
+
+        [_playButton.topAnchor constraintEqualToAnchor:dockRule.bottomAnchor constant:26],
+        [_playButton.leadingAnchor constraintEqualToAnchor:_workspace.leadingAnchor constant:28],
+        [_playButton.trailingAnchor constraintEqualToAnchor:_workspace.trailingAnchor constant:-28],
+        [_playButton.heightAnchor constraintEqualToConstant:47],
+        [_playButton.bottomAnchor constraintEqualToAnchor:_workspace.bottomAnchor constant:-42],
     ]];
 
-    _directLaunchCheckbox = [NSButton checkboxWithTitle:@"Open the game directly next time" target:self action:@selector(directChanged:)];
-    _directLaunchCheckbox.state = DirectEnabled(_defaults) ? NSControlStateValueOn : NSControlStateValueOff;
-    NSTextField *help = Detail(@"Hold Option when opening this app to change settings.");
-    help.font = [NSFont systemFontOfSize:11];
-    NSStackView *prefs = Stack(@[_directLaunchCheckbox, help], YES, 3);
-    _playButton = [NSButton buttonWithTitle:@"Play" target:self action:@selector(playClicked:)];
-    _playButton.controlSize = NSControlSizeLarge;
-    _playButton.image = [NSImage imageWithSystemSymbolName:@"play.fill" accessibilityDescription:nil];
-    _playButton.imagePosition = NSImageLeading;
-    _playButton.keyEquivalent = @"\r";
-    _playButton.enabled = NO;
-    [_playButton.widthAnchor constraintEqualToConstant:104].active = YES;
-    NSView *footer = Stack(@[prefs, [NSView new], _playButton], NO, 8);
-
-    NSBox *rule = [NSBox new];
-    rule.boxType = NSBoxSeparator;
-    NSStackView *root = Stack(@[header, rule, location, pathRow, box, footer], YES, 16);
-    [root setCustomSpacing:6 afterView:location];
-    root.translatesAutoresizingMaskIntoConstraints = NO;
-    NSView *content = _window.contentView;
-    [content addSubview:root];
-    [NSLayoutConstraint activateConstraints:@[
-        [root.widthAnchor constraintEqualToConstant:496],
-        [root.topAnchor constraintEqualToAnchor:content.topAnchor constant:8],
-        [root.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:24],
-        [root.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-24],
-        [root.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-22],
-    ]];
-    for (NSView *view in @[rule, location, pathRow, box, footer])
-        [view.widthAnchor constraintEqualToAnchor:root.widthAnchor].active = YES;
     _window.initialFirstResponder = _playButton;
     for (NSString *event in @[GCControllerDidConnectNotification, GCControllerDidDisconnectNotification])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(controllersChanged:) name:event object:nil];
     for (NSString *event in @[NSWorkspaceDidLaunchApplicationNotification, NSWorkspaceDidTerminateApplicationNotification])
         [NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(appsChanged:) name:event object:nil];
     [self controllersChanged:nil];
-    [_window layoutIfNeeded];
+    [self fitWindowHeight];
     return _window;
+}
+
+- (void)fitWindowHeight {
+    if (!_window) return;
+    [_window layoutIfNeeded];
+    CGFloat target = MAX(WindowMinHeight, ceil(_window.contentView.fittingSize.height));
+    NSRect frame = _window.frame;
+    if (fabs(NSHeight(frame) - target) > 0.5) {
+        frame.origin.y += NSHeight(frame) - target;
+        frame.size.height = target;
+        [_window setFrame:frame display:YES];
+        [_window layoutIfNeeded];
+    }
 }
 
 - (void)controllersChanged:(NSNotification *)note {
@@ -230,9 +822,12 @@ static NSStackView *StatusRow(NSImageView *icon, NSTextField *text) {
             break;
         }
     }
-    _controllerIcon.image = [NSImage imageWithSystemSymbolName:connected ? @"gamecontroller.fill" : @"gamecontroller"
-                                      accessibilityDescription:nil];
-    _controllerIcon.contentTintColor = connected ? NSColor.systemGreenColor : NSColor.secondaryLabelColor;
+    NSImage *sym = [NSImage imageWithSystemSymbolName:connected ? @"gamecontroller.fill" : @"gamecontroller"
+                             accessibilityDescription:nil];
+    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:14 weight:NSFontWeightRegular];
+    _controllerIcon.image = [sym imageWithSymbolConfiguration:cfg];
+    _controllerIcon.contentTintColor = connected ? RGB(0x45E59A, 1) : RGB(0x928EA4, 1);
+    _controllerStatusLabel.textColor = connected ? RGB(0xD2EFE1, 1) : RGB(0xABA6BC, 1);
     _controllerStatusLabel.stringValue = connected ? @"Controller connected" : @"No controller connected";
 }
 
@@ -242,10 +837,24 @@ static NSStackView *StatusRow(NSImageView *icon, NSTextField *text) {
 }
 
 - (void)status:(NSString *)text icon:(NSString *)name color:(NSColor *)color {
+    BOOL ready = [name isEqual:@"checkmark.circle.fill"];
+    _gameStatusLabel.font = [NSFont systemFontOfSize:ready ? 12.0 : 11.25
+                                              weight:ready ? NSFontWeightSemibold : NSFontWeightRegular];
+    _gameStatusLabel.textColor = RGB(0xF4EFE6, 1);
     _gameStatusLabel.stringValue = text;
-    _gameIcon.image = [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil];
+    _buildLabel.hidden = !ready;
+
+    NSColor *glyph = ready ? RGB(0x081C12, 1) : NSColor.whiteColor;
+    if ([name isEqual:@"exclamationmark.triangle.fill"]) glyph = RGB(0x1B1105, 1);
+    if ([name isEqual:@"ellipsis.circle"]) glyph = color;
+    NSImage *sym = [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil];
+    NSImageSymbolConfiguration *sizeCfg = [NSImageSymbolConfiguration configurationWithPointSize:17 weight:NSFontWeightSemibold];
+    NSImageSymbolConfiguration *palCfg = [NSImageSymbolConfiguration configurationWithPaletteColors:@[glyph, color]];
+    _gameIcon.image = [sym imageWithSymbolConfiguration:[sizeCfg configurationByApplyingConfiguration:palCfg]];
     _gameIcon.contentTintColor = color;
-    [_window layoutIfNeeded];
+    _gameBadge.haloColor = [name isEqual:@"ellipsis.circle"] ? nil : color;
+    [_gameBadge setNeedsDisplay:YES];
+    [self fitWindowHeight];
 }
 
 - (void)updateLocation:(NSString *)path {
@@ -260,7 +869,7 @@ static NSStackView *StatusRow(NSImageView *icon, NSTextField *text) {
     NSString *path = [_pathField.stringValue copy];
     [self updateLocation:path];
     _playButton.enabled = NO;
-    [self status:@"Checking the game…" icon:@"ellipsis.circle" color:NSColor.secondaryLabelColor];
+    [self status:@"Checking the game…" icon:@"ellipsis.circle" color:RGB(0x8D89A0, 1)];
     // Discard stale edits before reading the game, and again after validation.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         if (revision != self.revision) return;
@@ -268,10 +877,10 @@ static NSStackView *StatusRow(NSImageView *icon, NSTextField *text) {
             NSString *error = PGCheckLaunch(path);
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (revision != self.revision) return;
-                if (error) [self status:error icon:@"xmark.circle.fill" color:NSColor.systemRedColor];
-                else if (PGGameIsRunning()) [self status:Running icon:@"info.circle.fill" color:NSColor.systemBlueColor];
+                if (error) [self status:error icon:@"xmark.circle.fill" color:RGB(0xE8535E, 1)];
+                else if (PGGameIsRunning()) [self status:Running icon:@"info.circle.fill" color:RGB(0x4A8EF7, 1)];
                 else {
-                    [self status:@"Ready to play · Build " POE_BUILD icon:@"checkmark.circle.fill" color:NSColor.systemGreenColor];
+                    [self status:@"Ready to play" icon:@"checkmark.circle.fill" color:RGB(0x38D98A, 1)];
                     self.playButton.enabled = YES;
                 }
             });
@@ -313,7 +922,7 @@ static NSStackView *StatusRow(NSImageView *icon, NSTextField *text) {
     _revision++;
     _playButton.enabled = NO;
     _pathField.enabled = _directLaunchCheckbox.enabled = _useDefaultButton.enabled = _chooseButton.enabled = NO;
-    [self status:@"Starting Path of Exile 2…" icon:@"ellipsis.circle" color:NSColor.secondaryLabelColor];
+    [self status:@"Starting Path of Exile 2…" icon:@"ellipsis.circle" color:RGB(0x8D89A0, 1)];
     dispatch_async(_work, ^{
         NSString *error = PGLaunchGame(path);
         BOOL canRetry = error && !PGCheckLaunch(path);
@@ -328,7 +937,7 @@ static NSStackView *StatusRow(NSImageView *icon, NSTextField *text) {
             self.pathField.enabled = self.directLaunchCheckbox.enabled = self.chooseButton.enabled = YES;
             [self updateLocation:path];
             self.playButton.enabled = canRetry && !PGGameIsRunning();
-            [self status:error icon:@"exclamationmark.triangle.fill" color:NSColor.systemOrangeColor];
+            [self status:error icon:@"exclamationmark.triangle.fill" color:RGB(0xF2A23C, 1)];
         });
     });
 }

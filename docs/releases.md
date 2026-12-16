@@ -49,14 +49,14 @@ Use the repository skill **$poe2-release** with an explicit release request. It 
 
 For manual operation, open **Actions → Release → Run workflow** on `main`. Leave the inputs blank for the next stable patch, beginning at `v0.1.0`. Supply a higher `vX.Y.Z` for a minor or major release. The same workflow accepts dispatches through the GitHub CLI or API. All releases inherit repository visibility.
 
-The workflow owns the release template. It includes the risk notice, **Highlights**, **Compatibility**, **Download and verify**, the exact source commit and a link to the run. GitHub appends generated release notes. You can edit the description later. Treat the published tag and binaries as fixed.
+The release template includes the risk notice, **Highlights** and **Compatibility**. GitHub appends generated release notes. You can edit the description later. Treat the published tag and binaries as fixed.
 
 1. **Build** checks out the dispatched SHA with read-only access. It runs the tests, stamps the staged bundle, signs the app ad hoc and checks an extracted copy. No game installation or account is needed.
 2. **Compare** checks the original ZIP digest on a fresh Mac, independently rebuilds the same commit and compares every file in the app. A difference stops publication before a tag is created.
 3. **Publish** checks the artifact digest, visibility and head of `main` before creating provenance where supported. It rechecks visibility and the commit before reserving the tag. GitHub CLI uploads both files before publishing. Only this job has permission to publish.
 4. **Verify published assets** resolves the tag, downloads the release, matches the original digest, validates the bundle and library, and checks provenance when present. Wait for this job to pass before sharing a link.
 
-Public builds require [GitHub artifact attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations). Private repositories need Enterprise Cloud for that feature. On a supported private repository set the Actions variable `PRIVATE_ATTESTATIONS=true` to enable it. Otherwise private releases use the checksum and independent rebuild and say that the attestation is absent. Making an old private build public does not add an attestation retroactively.
+Public builds require [GitHub artifact attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations). Private repositories need Enterprise Cloud for that feature. On a supported private repository set the Actions variable `PRIVATE_ATTESTATIONS=true` to enable it. Otherwise private releases use the checksum and independent rebuild without an attestation. Making an old private build public does not add an attestation retroactively.
 
 **Failure recovery.** A failed run may already have created a tag, draft or published release. Inspect all three before acting. Retry only a failed verification job after a transient failure. Do not replace an existing tag or binary. A reserved tag without a release retires that version. Correct the failure in a new commit and choose a higher version. If the deliverable must change, release a new reviewed commit and version.
 

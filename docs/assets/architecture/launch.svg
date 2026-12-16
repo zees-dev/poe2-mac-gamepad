@@ -1,184 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 760" width="1000" height="760" role="img" aria-labelledby="launch-title launch-desc">
-  <title id="launch-title">Launch path</title>
-  <desc id="launch-desc">The launcher verifies the game's code signature, build 334252 and the SHA-256 of its executable, then starts one child process. DYLD_INSERT_LIBRARIES is set only in that child's environment, so dyld maps PoE2Gamepad.dylib inside the game process. The launcher quits while the game keeps running. Signed files on disk are read and mapped, never written.</desc>
-  <style>
-    .t { font-family: Georgia, 'Times New Roman', serif; fill: #efe4cc; }
-    .b { font-family: Arial, Helvetica, sans-serif; font-size: 18px; fill: #efe4cc; }
-    .m { font-family: Menlo, Consolas, 'DejaVu Sans Mono', monospace; font-size: 18px; }
-    .dim { fill: #b3a891; }
-    .lab { font-family: Arial, Helvetica, sans-serif; font-size: 18px; font-weight: 700; letter-spacing: 2.5px; fill: #6cc6b9; }
-    .eb { font-family: Arial, Helvetica, sans-serif; font-size: 18px; font-weight: 700; letter-spacing: 4px; fill: #d9ab52; }
-    .num { font-family: Arial, Helvetica, sans-serif; font-size: 18px; font-weight: 700; fill: #1a1712; }
-  </style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 444" width="960" height="444" role="img" aria-labelledby="title desc">
+  <title id="title">Two ways to start the same game</title>
+  <desc id="desc">Open Path of Exile 2 to play as usual. Open PoE 2 Gamepad to load a controller add-on inside the game until you quit. The installed game files stay unchanged.</desc>
   <defs>
-    <linearGradient id="l-bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1d1b22"/>
-      <stop offset="1" stop-color="#121116"/>
+    <linearGradient id="bg" x2="0" y2="1">
+      <stop stop-color="#27222a"/><stop offset="1" stop-color="#141419"/>
     </linearGradient>
-    <radialGradient id="l-halo" cx="0.5" cy="0" r="0.75">
-      <stop offset="0" stop-color="#d9ab52" stop-opacity="0.10"/>
-      <stop offset="1" stop-color="#d9ab52" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="l-proc" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1a2a2b"/>
-      <stop offset="1" stop-color="#15191c"/>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#f8d692"/><stop offset="1" stop-color="#b2833c"/>
     </linearGradient>
-    <linearGradient id="l-run" gradientUnits="userSpaceOnUse" x1="600" y1="0" x2="692" y2="0">
-      <stop offset="0" stop-color="#6cc6b9"/>
-      <stop offset="1" stop-color="#6cc6b9" stop-opacity="0.6"/>
-    </linearGradient>
-    <linearGradient id="l-fade" gradientUnits="userSpaceOnUse" x1="694" y1="0" x2="828" y2="0">
-      <stop offset="0" stop-color="#b3a891" stop-opacity="0.8"/>
-      <stop offset="1" stop-color="#b3a891" stop-opacity="0.15"/>
-    </linearGradient>
-    <pattern id="l-hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <line x1="0" y1="0" x2="0" y2="12" stroke="#efe4cc" stroke-opacity="0.035" stroke-width="5"/>
-    </pattern>
-    <filter id="l-blur" x="-30%" y="-60%" width="160%" height="220%">
-      <feGaussianBlur stdDeviation="10"/>
-    </filter>
-    <marker id="l-a-teal" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
-      <path d="M1 1 L11 6 L1 11 L3.5 6 Z" fill="#6cc6b9"/>
-    </marker>
-    <marker id="l-a-gold" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
-      <path d="M1 1 L11 6 L1 11 L3.5 6 Z" fill="#d9ab52"/>
-    </marker>
-    <marker id="l-a-parch" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
-      <path d="M1 1 L11 6 L1 11 L3.5 6 Z" fill="#b3a891"/>
-    </marker>
-    <g id="l-corner" fill="none" stroke="#d9ab52" stroke-width="1.4" stroke-opacity="0.7">
-      <path d="M30 16 H70 M16 30 V70"/>
-      <path d="M34 24 Q24 24 24 34" stroke-opacity="0.45"/>
-      <path d="M16 8 L24 16 L16 24 L8 16 Z" fill="#d9ab52" fill-opacity="0.85" stroke="none"/>
+    <g id="game">
+      <rect x="-36" y="-36" width="72" height="72" rx="17" fill="#20191a" stroke="url(#gold)" stroke-width="2"/>
+      <circle r="19" cy="-5" fill="#9b4035"/>
+      <path d="M-28 20 -7 -9 1 1 12 -16 28 20Z" fill="#33272a" stroke="url(#gold)" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M-16 4 -7 -9 1 1 -6 -2 -9 2M3 -2 12 -16 22 6 12 -5 10 -2 8 -4" fill="#f4d399"/>
     </g>
-    <g id="l-ok">
-      <circle r="11" fill="#6cc6b9" fill-opacity="0.16" stroke="#6cc6b9" stroke-width="1.6"/>
-      <path d="M-5 0.5 L-1.5 4 L5.5 -4" fill="none" stroke="#6cc6b9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <g id="pad" fill="none" stroke="#8ae1cc" stroke-linecap="round" stroke-width="3.5">
+      <path d="M-24 17Q-30 14 -23 -8Q-20 -19 -8 -14Q0 -11 8 -14Q20 -19 23 -8Q30 14 24 17Q19 21 10 9H-10Q-19 21 -24 17Z"/>
+      <path d="M-17 -3H-7M-12 -8V2M10 0h.2M16 -6h.2"/>
     </g>
-    <g id="l-doc">
-      <path d="M0 0 H30 L44 14 V56 H0 Z" fill="#26232d" stroke="#cfc2a4" stroke-width="1.6" stroke-linejoin="round"/>
-      <path d="M30 0 V14 H44" fill="none" stroke="#cfc2a4" stroke-width="1.6" stroke-linejoin="round"/>
-      <path d="M8 22 H28 M8 30 H24 M8 38 H20" stroke="#cfc2a4" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>
-    </g>
+    <path id="arrow" d="M0 0H65M55 -10 65 0 55 10" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
   </defs>
-
-  <!-- canvas -->
-  <rect width="1000" height="760" rx="28" fill="url(#l-bg)"/>
-  <rect width="1000" height="380" rx="28" fill="url(#l-halo)"/>
-  <rect x="12.5" y="12.5" width="975" height="735" rx="18" fill="none" stroke="#d9ab52" stroke-opacity="0.28"/>
-  <use href="#l-corner" transform="translate(4 4)"/>
-  <use href="#l-corner" transform="translate(996 4) scale(-1 1)"/>
-  <use href="#l-corner" transform="translate(4 756) scale(1 -1)"/>
-  <use href="#l-corner" transform="translate(996 756) scale(-1 -1)"/>
-
-  <!-- header -->
-  <text id="l-eyebrow" class="eb" x="60" y="62">LAUNCH</text>
-  <path d="M170 56 H896" stroke="#d9ab52" stroke-opacity="0.35"/>
-  <path d="M904 50 L910 56 L904 62 L898 56 Z" fill="#d9ab52" fill-opacity="0.7"/>
-  <text id="l-title" class="t" x="60" y="100" font-size="30">Verified on disk, loaded only inside the game</text>
-
-  <!-- launcher process -->
-  <rect x="36" y="124" width="928" height="216" rx="18" fill="#1f1d25" stroke="#3b3645" stroke-width="1.2"/>
-  <g transform="translate(60 141)">
-    <rect width="26" height="26" rx="7" fill="#2a2418" stroke="#d9ab52" stroke-width="1.4"/>
-    <path d="M7 11 Q7 8 10 8 H16 Q19 8 19 11 L20 17 Q20 19 18 19 L16 17 H10 L8 19 Q6 19 6 17 Z" fill="none" stroke="#d9ab52" stroke-width="1.3" stroke-linejoin="round"/>
+  <rect width="960" height="444" rx="24" fill="url(#bg)"/>
+  <rect x="11" y="11" width="938" height="422" rx="16" stroke="#655137" fill="none"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#faefd9">
+    <g fill="#e6bd77" font-weight="bold" font-size="19" letter-spacing="3">
+      <text x="53" y="61">YOU OPEN</text>
+      <text x="465" y="61">WHAT RUNS</text>
+    </g>
+    <use href="#game" x="90" y="143"/>
+    <text x="147" y="153" font-family="Georgia, serif" font-size="27">Path of Exile 2</text>
+    <use href="#arrow" x="365" y="143" color="#cfaa6d"/>
+    <rect x="465" y="87" width="438" height="112" rx="16" stroke="#887255" fill="#302b2c"/>
+    <text x="495" y="135" font-weight="bold" font-size="27">Path of Exile 2</text>
+    <text x="495" y="171" fill="#e0d5c1" font-size="23">The game runs on its own.</text>
+    <rect x="54" y="248" width="72" height="72" rx="17" fill="#152a2a" stroke="#70c8b9" stroke-width="2"/>
+    <use href="#pad" x="90" y="284"/>
+    <text x="147" y="294" font-family="Georgia, serif" font-size="27">PoE 2 Gamepad</text>
+    <use href="#arrow" x="365" y="284" color="#80d9c6"/>
+    <rect x="465" y="220" width="438" height="128" rx="16" stroke="#70c8b9" fill="#172728"/>
+    <text x="495" y="262" font-size="27" font-weight="bold">Path of Exile 2</text>
+    <rect x="490" y="279" width="388" height="49" rx="10" fill="#244643"/>
+    <use href="#pad" transform="translate(520 303) scale(.65)"/>
+    <text x="550" y="311" font-size="22" fill="#acf0df">Controller add-on until you quit</text>
+    <path d="M54 370H903" stroke="#675238"/>
+    <g transform="translate(231 400)" fill="none" stroke="#e7bc70" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M0 -16 14 -11V-2Q14 9 0 17Q-14 9 -14 -2V-11Z"/>
+      <path d="M-6 0 -2 4 6 -5"/>
+    </g>
+    <text x="266" y="408" font-size="24" fill="#f5d397">Your installed game files stay unchanged.</text>
   </g>
-  <text id="l-launcher-label" x="98" y="161"><tspan class="lab">LAUNCHER</tspan><tspan class="b dim" dx="10">PoE 2 Gamepad.app</tspan></text>
-
-  <!-- 1 verify -->
-  <rect x="60" y="178" width="300" height="142" rx="14" fill="#27242e" stroke="#d9ab52" stroke-opacity="0.55" stroke-width="1.4"/>
-  <circle cx="88" cy="206" r="14" fill="#d9ab52"/>
-  <text class="num" x="88" y="212.5" text-anchor="middle">1</text>
-  <text id="l-verify-title" class="t" x="112" y="214" font-size="22">Verify the game</text>
-  <use href="#l-ok" x="88" y="240"/>
-  <text id="l-verify-1" class="b" x="112" y="246">GGG code signature</text>
-  <use href="#l-ok" x="88" y="268"/>
-  <text id="l-verify-2" class="b" x="112" y="274">Build <tspan font-weight="700">334252</tspan></text>
-  <use href="#l-ok" x="88" y="296"/>
-  <text id="l-verify-3" class="b" x="112" y="302">SHA-256 of executable</text>
-
-  <path d="M364 249 H404" stroke="#6cc6b9" stroke-width="2.2" marker-end="url(#l-a-teal)"/>
-
-  <!-- 2 start one child -->
-  <rect x="410" y="178" width="280" height="142" rx="14" fill="#27242e" stroke="#d9ab52" stroke-opacity="0.55" stroke-width="1.4"/>
-  <circle cx="438" cy="206" r="14" fill="#d9ab52"/>
-  <text class="num" x="438" y="212.5" text-anchor="middle">2</text>
-  <text id="l-start-title" class="t" x="462" y="214" font-size="22">Start one child</text>
-  <text id="l-start-1" class="b" x="438" y="256">NSTask, no shell or args</text>
-  <text id="l-start-2" class="b" x="438" y="288">inherited <tspan class="m" fill="#efe4cc">DYLD_*</tspan> removed</text>
-
-  <!-- 4 launcher quits -->
-  <path d="M694 249 H824" stroke="url(#l-fade)" stroke-width="2" stroke-dasharray="7 6"/>
-  <circle cx="852" cy="190" r="14" fill="#d9ab52"/>
-  <text class="num" x="852" y="196.5" text-anchor="middle">4</text>
-  <circle cx="852" cy="249" r="20" fill="#d97a52" fill-opacity="0.13" stroke="#d97a52" stroke-width="2"/>
-  <path d="M844 241 L860 257 M860 241 L844 257" stroke="#d97a52" stroke-width="2.6" stroke-linecap="round"/>
-  <text id="l-quit" class="b" x="852" y="302" text-anchor="middle" font-weight="700">Launcher quits</text>
-
-  <!-- spawn -->
-  <path d="M440 320 V374" stroke="#6cc6b9" stroke-width="2.2" marker-end="url(#l-a-teal)"/>
-  <text id="l-starts" class="b" x="454" y="366" fill="#6cc6b9" font-style="italic">starts the game</text>
-
-  <!-- game process -->
-  <rect x="236" y="380" width="708" height="184" rx="18" fill="url(#l-proc)" stroke="#6cc6b9" stroke-width="1.8"/>
-  <g transform="translate(271 409)" fill="none" stroke="#6cc6b9" stroke-width="1.5">
-    <circle r="12"/>
-    <path d="M0 -8 L6 0 L0 8 L-6 0 Z" fill="#6cc6b9" fill-opacity="0.25"/>
-  </g>
-  <text id="l-game-label" x="294" y="416"><tspan class="lab">GAME PROCESS</tspan><tspan class="b" dx="10">Path of Exile 2</tspan><tspan class="b dim"> · signed executable</tspan></text>
-
-  <!-- env tag, set only on the child -->
-  <path d="M268 436 H520 L542 474 L520 512 H268 Q256 512 256 500 V448 Q256 436 268 436 Z" fill="#2a2418" stroke="#d9ab52" stroke-width="1.6" stroke-linejoin="round"/>
-  <circle cx="524" cy="474" r="5" fill="#15191c" stroke="#d9ab52" stroke-width="1.4"/>
-  <text id="l-env" class="m" x="274" y="466" fill="#efe4cc" font-weight="700">DYLD_INSERT_LIBRARIES</text>
-  <text id="l-env-note" class="b" x="274" y="496" fill="#d9ab52" font-style="italic">set on this child only</text>
-  <path d="M542 474 H568" stroke="#6cc6b9" stroke-width="2.2" marker-end="url(#l-a-teal)"/>
-
-  <!-- 3 dyld maps the library -->
-  <rect x="574" y="440" width="98" height="68" rx="10" fill="#1d3133" stroke="#6cc6b9" stroke-width="1.5"/>
-  <text id="l-dyld" class="m" x="623" y="469" text-anchor="middle" fill="#6cc6b9" font-weight="700">dyld</text>
-  <text id="l-loader" class="b dim" x="623" y="495" text-anchor="middle">loader</text>
-  <circle cx="574" cy="440" r="13" fill="#d9ab52"/>
-  <text class="num" x="574" y="446.5" text-anchor="middle">3</text>
-  <path d="M672 474 H704" stroke="#d9ab52" stroke-width="2.2" marker-end="url(#l-a-gold)"/>
-
-  <rect x="714" y="446" width="200" height="56" rx="12" fill="#d9ab52" fill-opacity="0.35" filter="url(#l-blur)"/>
-  <rect x="710" y="436" width="214" height="76" rx="12" fill="#2d2517" stroke="#d9ab52" stroke-width="1.8"/>
-  <text id="l-dylib" class="m" x="817" y="467" text-anchor="middle" fill="#f3d38d" font-weight="700">PoE2Gamepad.dylib</text>
-  <text id="l-dylib-note" class="b" x="817" y="495" text-anchor="middle" font-style="italic">mapped in this process</text>
-
-  <text id="l-running" class="b dim" x="258" y="547">Keeps running after the launcher quits</text>
-  <path d="M600 541 H690" stroke="url(#l-run)" stroke-width="2.4"/>
-  <path d="M684 535 L692 541 L684 547" fill="none" stroke="#6cc6b9" stroke-opacity="0.6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-
-  <!-- reads from disk -->
-  <path d="M150 610 V326" stroke="#b3a891" stroke-width="1.8" stroke-dasharray="6 6" marker-end="url(#l-a-parch)"/>
-  <text id="l-reads" class="b dim" x="164" y="462" font-style="italic">reads,</text>
-  <text id="l-hashes" class="b dim" x="164" y="486" font-style="italic">hashes</text>
-  <path d="M817 610 V518" stroke="#d9ab52" stroke-width="1.8" stroke-dasharray="6 6" marker-end="url(#l-a-gold)"/>
-
-  <!-- disk -->
-  <rect x="36" y="588" width="928" height="142" rx="18" fill="#19181d" stroke="#3b3645" stroke-width="1.2"/>
-  <rect x="36" y="588" width="928" height="142" rx="18" fill="url(#l-hatch)"/>
-
-  <use href="#l-doc" x="128" y="612"/>
-  <circle cx="164" cy="656" r="10" fill="#d9ab52" stroke="#2a2418" stroke-width="2"/>
-  <path d="M164 650 L166 655 L170 656 L166 658 L164 662 L162 658 L158 656 L162 655 Z" fill="#2a2418"/>
-  <text id="l-game-app" class="b" x="150" y="694" text-anchor="middle" font-weight="700">Path of Exile 2.app</text>
-  <text id="l-game-app-note" class="b dim" x="150" y="718" text-anchor="middle">signed by GGG</text>
-
-  <g transform="translate(400 652)">
-    <path d="M0 -26 L20 -18 V0 Q20 16 0 26 Q-20 16 -20 0 V-18 Z" fill="#6cc6b9" fill-opacity="0.12" stroke="#6cc6b9" stroke-width="1.8" stroke-linejoin="round"/>
-    <rect x="-8" y="-3" width="16" height="13" rx="2.5" fill="#6cc6b9"/>
-    <path d="M-5 -3 V-8 Q-5 -13 0 -13 Q5 -13 5 -8 V-3" fill="none" stroke="#6cc6b9" stroke-width="2.2"/>
-  </g>
-  <text id="l-disk-label" class="lab" x="436" y="626">ON DISK</text>
-  <text id="l-unchanged" class="t" x="436" y="656" font-size="22">Signed files unchanged</text>
-  <text id="l-unchanged-note" class="b dim" x="436" y="684">read and mapped, never written</text>
-
-  <use href="#l-doc" x="795" y="612"/>
-  <circle cx="831" cy="656" r="10" fill="#6cc6b9" stroke="#15191c" stroke-width="2"/>
-  <path d="M826 656 L830 660 L837 652" fill="none" stroke="#15191c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <text id="l-pad-app" class="b" x="817" y="694" text-anchor="middle" font-weight="700">PoE 2 Gamepad.app</text>
-  <text id="l-pad-app-note" class="b dim" x="817" y="718" text-anchor="middle">launcher and library</text>
 </svg>

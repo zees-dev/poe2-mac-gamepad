@@ -155,10 +155,7 @@ jobs:
           repo="repos/$GITHUB_REPOSITORY"
           test "$(gh api "$repo" --jq .private)" = "$PRIVATE"
           test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           build=${ZIP##*-}
-          proof="This private release has no GitHub attestation."
-          if [[ "$ATTEST" == true ]]; then proof="GitHub build provenance is available."; fi
           cat > notes.md <<EOF
           > Unofficial third-party extension. GGG has not approved it. Use may violate the terms and risk account termination. Use at your own risk.
 
@@ -170,11 +167,6 @@ jobs:
 
           Apple Silicon • macOS 13+ launcher • standalone PoE 2 build ${build%.zip} only.
           The app is ad hoc signed and has not been notarized by Apple.
-
-          ## Download and verify
-
-          Download **$ZIP** and **SHA256SUMS** from Assets. The workflow compared every file in the app with an independent rebuild of the same commit before publication. $proof
-          [Verification instructions]($base/blob/$GITHUB_SHA/docs/releases.md#verify-a-download) · [Source at $GITHUB_SHA]($base/tree/$GITHUB_SHA) · [Build and verification]($base/actions/runs/$GITHUB_RUN_ID)
 
           EOF
           gh api -X POST "$repo/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent

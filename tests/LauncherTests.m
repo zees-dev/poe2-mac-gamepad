@@ -7,7 +7,7 @@
 static BOOL running;
 static unsigned launches;
 static NSString *launchError;
-static NSString *libraryError;
+static NSString *checkError;
 static dispatch_block_t nextEdit;
 static NSString *custom = @"/Volumes/External Disk/Path of Exile 2.app";
 
@@ -15,7 +15,7 @@ NSString *PGDefaultGamePath(void) { return @"/Games/Path of Exile 2.app"; }
 NSString *PGGamePath(NSString *path) { return path.length ? path : PGDefaultGamePath(); }
 BOOL PGGameIsRunning(void) { return running; }
 NSString *PGCheckLaunch(NSString *path) {
-    if (libraryError) return libraryError;
+    if (checkError) return checkError;
     if ([path isEqual:@"slow"]) {
         dispatch_async(dispatch_get_main_queue(), nextEdit);
         return @"stale check";
@@ -60,7 +60,22 @@ int main(void) {
         assert(app.directLaunchCheckbox.state == NSControlStateValueOn);
         [app refreshStatus];
         WaitUntil(^BOOL{ return app.playButton.enabled; });
+        assert(!app.buildLabel.hidden && [app.buildLabel.stringValue containsString:@POE_BUILD]);
+        NSView *content = window.contentView;
+        NSRect status = [app.gameStatusLabel convertRect:app.gameStatusLabel.bounds toView:content];
+        NSRect path = [app.pathField convertRect:app.pathField.bounds toView:content];
+        assert(NSMaxX(status) < NSMinX(path));
         [app showControllers:@[]];
+        [window layoutIfNeeded];
+        NSView *card = app.controllerStatusLabel.superview;
+        assert(!card.hasAmbiguousLayout);
+        NSRect readyFrame = card.frame;
+        NSView *well = app.pathField.superview;
+        assert(!well.mouseDownCanMoveWindow && [window makeFirstResponder:app.pathField]);
+        assert(app.pathField.currentEditor);
+        NSRect mask = [app.pathField convertRect:app.pathField.focusRingMaskBounds toView:well];
+        assert(NSEqualRects(mask, well.bounds));
+        [window makeFirstResponder:app.playButton];
         assert([app.controllerStatusLabel.stringValue isEqual:@"No controller connected"] && app.playButton.enabled);
         [app showControllers:@[GCController.controllerWithExtendedGamepad]];
         assert([app.controllerStatusLabel.stringValue isEqual:@"Controller connected"] && app.playButton.enabled);
@@ -71,11 +86,16 @@ int main(void) {
         WaitUntil(^BOOL{ return [app.gameStatusLabel.stringValue containsString:@"running"]; });
         assert(!app.playButton.enabled);
         running = NO;
-        libraryError = @"Missing controller library.";
+        checkError = @"Enter the full path to Path of Exile 2.app or the folder that contains it.";
         [app refreshStatus];
-        WaitUntil(^BOOL{ return [app.gameStatusLabel.stringValue isEqual:libraryError]; });
-        assert(!app.playButton.enabled);
-        libraryError = nil;
+        WaitUntil(^BOOL{ return [app.gameStatusLabel.stringValue isEqual:checkError]; });
+        assert(!app.playButton.enabled && app.buildLabel.hidden);
+        status = [app.gameStatusLabel convertRect:app.gameStatusLabel.bounds toView:content];
+        NSRect controller = [app.controllerStatusLabel convertRect:app.controllerStatusLabel.bounds toView:content];
+        assert(NSContainsRect(content.bounds, status) && !NSIntersectsRect(status, controller));
+        NSRect bounds = NSMakeRect(0, 0, NSWidth(status), CGFLOAT_MAX);
+        assert(NSHeight(status) >= [app.gameStatusLabel.cell cellSizeForBounds:bounds].height);
+        checkError = nil;
         app.pathField.stringValue = @"/bad";
         [app refreshStatus];
         WaitUntil(^BOOL{ return [app.gameStatusLabel.stringValue isEqual:@"Choose the game."]; });
@@ -84,6 +104,9 @@ int main(void) {
         [app useDefaultClicked:nil];
         WaitUntil(^BOOL{ return app.playButton.enabled; });
         assert(!app.useDefaultButton.enabled);
+        [app showControllers:@[]];
+        [window layoutIfNeeded];
+        assert(!card.hasAmbiguousLayout && NSEqualRects(readyFrame, card.frame));
         nextEdit = ^{ [app setLocation:custom]; };
         [app setLocation:@"slow"];
         WaitUntil(^BOOL{ return app.playButton.enabled; });
@@ -111,9 +134,9 @@ int main(void) {
         assert(!PGShouldAutoLaunch(prefs, NO, NO));
         [reopened.directLaunchCheckbox performClick:nil];
         assert(PGShouldAutoLaunch(prefs, NO, NO));
-        libraryError = @"Missing controller library.";
+        checkError = @"Missing controller library.";
         [reopened launch:custom];
-        WaitUntil(^BOOL{ return [reopened.gameStatusLabel.stringValue isEqual:libraryError]; });
+        WaitUntil(^BOOL{ return [reopened.gameStatusLabel.stringValue isEqual:checkError]; });
         assert(!reopened.playButton.enabled);
         assert(!window.visible);
         [prefs removePersistentDomainForName:suite];

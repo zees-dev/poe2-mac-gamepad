@@ -1,40 +1,301 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="tile" x1="15%" y1="0%" x2="88%" y2="100%">
-      <stop stop-color="#49599d"/><stop offset=".48" stop-color="#202a57"/><stop offset="1" stop-color="#0a1028"/>
-    </linearGradient>
-    <linearGradient id="rim" x2="0%" y2="100%">
-      <stop stop-color="#b5c9ff"/><stop offset=".57" stop-color="#48578a"/><stop offset="1" stop-color="#1e2240"/>
-    </linearGradient>
-    <linearGradient id="face" x1="30%" y1="0%" x2="70%" y2="100%">
-      <stop stop-color="#fff"/><stop offset=".63" stop-color="#e9edfc"/><stop offset="1" stop-color="#c4cfee"/>
-    </linearGradient>
-    <linearGradient id="edge" x2="0%" y2="100%">
-      <stop stop-color="#a3b2e1"/><stop offset="1" stop-color="#7184b9"/>
-    </linearGradient>
-    <radialGradient id="halo">
-      <stop stop-color="#fea351" stop-opacity=".65"/><stop offset="1" stop-color="#fe9155" stop-opacity="0"/>
+    <filter id="drop" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#040206" flood-opacity="0.62"/>
+    </filter>
+    <radialGradient id="plateBg" cx="50%" cy="32%" r="72%">
+      <stop offset="0%" stop-color="#2D2232"/>
+      <stop offset="45%" stop-color="#15111B"/>
+      <stop offset="82%" stop-color="#0B090F"/>
+      <stop offset="100%" stop-color="#07050A"/>
     </radialGradient>
-    <path id="shell" d="M295 776 C236 806 175 763 179 674 C183 578 224 444 266 392 Q311 336 399 355 Q512 381 625 355 Q713 336 758 392 C800 444 841 578 845 674 C849 763 788 806 729 776 Q706 766 617 655 Q605 640 576 640 H448 Q419 640 407 655 Q318 766 295 776Z"/>
+    <linearGradient id="brassBevel" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FAF0D4"/>
+      <stop offset="28%" stop-color="#CCA96C"/>
+      <stop offset="56%" stop-color="#8C6D3C"/>
+      <stop offset="82%" stop-color="#533F20"/>
+      <stop offset="100%" stop-color="#C29F60"/>
+    </linearGradient>
+    <radialGradient id="crimsonNebula" cx="50%" cy="48%" r="48%">
+      <stop offset="0%" stop-color="#E22A39" stop-opacity="0.62"/>
+      <stop offset="50%" stop-color="#841220" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#0E0A12" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="squircleClip">
+      <rect x="110" y="110" width="804" height="804" rx="176"/>
+    </clipPath>
+    <filter id="relicShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="26" stdDeviation="24" flood-color="#040205" flood-opacity="0.68"/>
+    </filter>
+    <filter id="chassisShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="#020103" flood-opacity="0.84"/>
+    </filter>
+    <filter id="emberBloom" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+    <linearGradient id="bladeSteel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F2E4C6"/>
+      <stop offset="22%" stop-color="#9B8158"/>
+      <stop offset="52%" stop-color="#352B2E"/>
+      <stop offset="82%" stop-color="#191316"/>
+      <stop offset="100%" stop-color="#765D3B"/>
+    </linearGradient>
+    <linearGradient id="bladeRuby" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#F55B52"/>
+      <stop offset="28%" stop-color="#AE1826"/>
+      <stop offset="68%" stop-color="#580812"/>
+      <stop offset="100%" stop-color="#D42A36"/>
+    </linearGradient>
+    <linearGradient id="forgedIron" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#5D565E"/>
+      <stop offset="25%" stop-color="#332E36"/>
+      <stop offset="65%" stop-color="#1A171C"/>
+      <stop offset="100%" stop-color="#0D0B0F"/>
+    </linearGradient>
+    <radialGradient id="innerIron" cx="50%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#3E3842"/>
+      <stop offset="48%" stop-color="#221E25"/>
+      <stop offset="100%" stop-color="#100D13"/>
+    </radialGradient>
+    <linearGradient id="antiqueGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FAF0D4"/>
+      <stop offset="34%" stop-color="#C8A568"/>
+      <stop offset="70%" stop-color="#785B31"/>
+      <stop offset="100%" stop-color="#B89456"/>
+    </linearGradient>
+    <radialGradient id="stickCap2" cx="36%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#6B656F"/>
+      <stop offset="45%" stop-color="#2E2A32"/>
+      <stop offset="86%" stop-color="#141117"/>
+      <stop offset="100%" stop-color="#09070B"/>
+    </radialGradient>
+    <radialGradient id="stickDish2" cx="55%" cy="62%" r="68%">
+      <stop offset="0%" stop-color="#322D36"/>
+      <stop offset="65%" stop-color="#16131A"/>
+      <stop offset="100%" stop-color="#0A080D"/>
+    </radialGradient>
+    <radialGradient id="gemGlassOverlay" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#050208" stop-opacity="0.62"/>
+    </radialGradient>
   </defs>
-  <rect x="98" y="108" width="828" height="824" rx="188" fill="#0a1027" opacity=".20"/>
-  <rect x="99" y="99" width="826" height="826" rx="188" fill="url(#tile)" stroke="url(#rim)" stroke-width="7"/>
-  <circle cx="512" cy="320" r="194" fill="url(#halo)"/>
-  <path fill="#fc9e3e" d="M512 158L603 262L512 376L421 262Z"/>
-  <path fill="#ffdc8b" d="M512 158V285L421 262Z"/>
-  <path fill="#f36a3d" d="M603 262L512 376V285Z"/>
-  <path fill="#fff7cf" d="M512 198L556 260L512 324L468 260Z"/>
-  <path fill="#ffd461" d="M556 260L512 324L468 260Z"/>
-  <use href="#shell" y="29" fill="#0a0e26" opacity=".5"/>
-  <use href="#shell" y="14" fill="url(#edge)"/>
-  <use href="#shell" fill="url(#face)"/>
-  <g fill="#23315f">
-    <rect x="258" y="477" width="174" height="56" rx="16"/>
-    <rect x="317" y="418" width="56" height="174" rx="16"/>
-    <rect x="468" y="466" width="88" height="23" rx="11.5"/>
-    <circle cx="679" cy="445" r="33"/><circle cx="679" cy="565" r="33"/>
-    <circle cx="619" cy="505" r="33"/><circle cx="739" cy="505" r="33"/>
+  <g filter="url(#drop)">
+    <rect x="96" y="96" width="832" height="832" rx="190" fill="url(#brassBevel)"/>
+    <rect x="108" y="108" width="808" height="808" rx="178" fill="#17121A"/>
+    <rect x="114" y="114" width="796" height="796" rx="172" fill="url(#plateBg)"/>
   </g>
-  <g fill="#61729e"><circle cx="679" cy="440" r="18"/><circle cx="679" cy="560" r="18"/><circle cx="619" cy="500" r="18"/></g>
-  <circle cx="739" cy="504" r="22" fill="#ffac45"/>
+  <g clip-path="url(#squircleClip)">
+    <circle cx="512" cy="492" r="395" fill="url(#crimsonNebula)"/>
+    <circle cx="512" cy="512" r="356" fill="none" stroke="url(#brassBevel)" stroke-width="3.2" opacity="0.72"/>
+    <circle cx="512" cy="512" r="332" fill="none" stroke="#DFC48F" stroke-width="1.6" opacity="0.42"/>
+    <circle cx="512" cy="512" r="276" fill="none" stroke="#DFC48F" stroke-width="1.5" stroke-dasharray="7 10" opacity="0.38"/>
+    <path stroke="#FAF0D4" stroke-width="2.8" stroke-linecap="round" opacity="0.92" d="M512 185L512 150
+    M675.5 228.81L693 198.5
+    M795.19 348.5L825.5 331
+    M839 512L874 512
+    M795.19 675.5L825.5 693
+    M675.5 795.19L693 825.5
+    M512 839L512 874
+    M348.5 795.19L331 825.5
+    M228.81 675.5L198.5 693
+    M185 512L150 512
+    M228.81 348.5L198.5 331
+    M348.5 228.81L331 198.5"/>
+    <path stroke="#C9A96E" stroke-width="1.7" stroke-linecap="round" opacity="0.48" d="M541.11 179.27L542.94 158.35
+    M570 183.07L573.65 162.39
+    M598.45 189.38L603.88 169.1
+    M626.23 198.14L633.42 178.41
+    M653.15 209.29L662.03 190.26
+    M703.57 238.4L715.62 221.2
+    M726.69 256.14L740.19 240.05
+    M748.17 275.83L763.02 260.98
+    M767.86 297.31L783.95 283.81
+    M785.6 320.43L802.8 308.38
+    M814.71 370.85L833.74 361.97
+    M825.86 397.77L845.59 390.58
+    M834.62 425.55L854.9 420.12
+    M840.93 454L861.61 450.35
+    M844.73 482.89L865.65 481.06
+    M844.73 541.11L865.65 542.94
+    M840.93 570L861.61 573.65
+    M834.62 598.45L854.9 603.88
+    M825.86 626.23L845.59 633.42
+    M814.71 653.15L833.74 662.03
+    M785.6 703.57L802.8 715.62
+    M767.86 726.69L783.95 740.19
+    M748.17 748.17L763.02 763.02
+    M726.69 767.86L740.19 783.95
+    M703.57 785.6L715.62 802.8
+    M653.15 814.71L662.03 833.74
+    M626.23 825.86L633.42 845.59
+    M598.45 834.62L603.88 854.9
+    M570 840.93L573.65 861.61
+    M541.11 844.73L542.94 865.65
+    M482.89 844.73L481.06 865.65
+    M454 840.93L450.35 861.61
+    M425.55 834.62L420.12 854.9
+    M397.77 825.86L390.58 845.59
+    M370.85 814.71L361.97 833.74
+    M320.43 785.6L308.38 802.8
+    M297.31 767.86L283.81 783.95
+    M275.83 748.17L260.98 763.02
+    M256.14 726.69L240.05 740.19
+    M238.4 703.57L221.2 715.62
+    M209.29 653.15L190.26 662.03
+    M198.14 626.23L178.41 633.42
+    M189.38 598.45L169.1 603.88
+    M183.07 570L162.39 573.65
+    M179.27 541.11L158.35 542.94
+    M179.27 482.89L158.35 481.06
+    M183.07 454L162.39 450.35
+    M189.38 425.55L169.1 420.12
+    M198.14 397.77L178.41 390.58
+    M209.29 370.85L190.26 361.97
+    M238.4 320.43L221.2 308.38
+    M256.14 297.31L240.05 283.81
+    M275.83 275.83L260.98 260.98
+    M297.31 256.14L283.81 240.05
+    M320.43 238.4L308.38 221.2
+    M370.85 209.29L361.97 190.26
+    M397.77 198.14L390.58 178.41
+    M425.55 189.38L420.12 169.1
+    M454 183.07L450.35 162.39
+    M482.89 179.27L481.06 158.35"/>
+    <ellipse cx="512" cy="512" rx="340" ry="138" transform="rotate(-24 512 512)" fill="none" stroke="#F0D8A8" stroke-width="2.4" opacity="0.48"/>
+    <ellipse cx="512" cy="512" rx="340" ry="138" transform="rotate(24 512 512)" fill="none" stroke="#F07B70" stroke-width="2.1" opacity="0.4"/>
+    <line x1="512" y1="142" x2="512" y2="882" stroke="#DFC48F" stroke-width="1.5" opacity="0.32"/>
+    <line x1="142" y1="512" x2="882" y2="512" stroke="#DFC48F" stroke-width="1.5" opacity="0.26"/>
+    <polygon points="512,140 516.6,157.4 534,162 516.6,166.6 512,184 507.4,166.6 490,162 507.4,157.4" fill="#FAF0D4" opacity="0.96"/>
+    <polygon points="512,844 515.89,858.11 530,862 515.89,865.89 512,880 508.11,865.89 494,862 508.11,858.11" fill="#DFC48F" opacity="0.85"/>
+    <polygon points="162,496 165.54,508.46 178,512 165.54,515.54 162,528 158.46,515.54 146,512 158.46,508.46" fill="#DFC48F" opacity="0.78"/>
+    <polygon points="862,496 865.54,508.46 878,512 865.54,515.54 862,528 858.46,515.54 846,512 858.46,508.46" fill="#DFC48F" opacity="0.78"/>
+    <polygon points="268,240 270.26,247.74 278,250 270.26,252.26 268,260 265.74,252.26 258,250 265.74,247.74" fill="#FAF0D4" opacity="0.78"/>
+    <polygon points="758,242 760.55,251.45 770,254 760.55,256.55 758,266 755.45,256.55 746,254 755.45,251.45" fill="#FAF0D4" opacity="0.86"/>
+    <polygon points="258,765 260.12,771.88 267,774 260.12,776.12 258,783 255.88,776.12 249,774 255.88,771.88" fill="#DFC48F" opacity="0.65"/>
+    <polygon points="770,756 772.26,763.74 780,766 772.26,768.26 770,776 767.74,768.26 760,766 767.74,763.74" fill="#F28B82" opacity="0.75"/>
+    <circle cx="298" cy="286" r="6" fill="#F5DC9F" stroke="#533D1B" stroke-width="1.5"/>
+    <circle cx="744" cy="738" r="7" fill="#ED464C" stroke="#4D0A11" stroke-width="1.5"/>
+    <circle cx="718" cy="242" r="5.5" fill="#7BB5FF" stroke="#18305C" stroke-width="1.5"/>
+  </g>
+  <rect x="114" y="114" width="796" height="796" rx="172" fill="none" stroke="#F7E8C9" stroke-width="2.2" opacity="0.38"/>
+  <g id="controller" transform="translate(512 512) scale(0.8) translate(-512 -512)">
+    <g filter="url(#relicShadow)">
+      <path d="M 358 106 L 468 176 L 460 344 L 454 786 L 418 914 L 386 786 L 388 188 Z" fill="url(#bladeSteel)" stroke="#F5E6C6" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M 382 142 L 450 186 L 440 772 L 418 872 L 400 772 L 402 198 Z" fill="url(#bladeRuby)"/>
+      <path d="M 382 142 L 422 170 L 418 872 L 400 772 L 402 198 Z" fill="#FF9280" opacity="0.24"/>
+      <path d="M 666 106 L 556 176 L 564 344 L 570 786 L 606 914 L 638 786 L 636 188 Z" fill="url(#bladeSteel)" stroke="#F5E6C6" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M 642 142 L 574 186 L 584 772 L 606 872 L 624 772 L 622 198 Z" fill="url(#bladeRuby)"/>
+      <path d="M 642 142 L 602 170 L 606 872 L 624 772 L 622 198 Z" fill="#280308" opacity="0.38"/>
+      <path d="M 432 230 C 464 190 486 168 512 136 C 538 168 560 190 592 230 L 584 268 C 554 244 534 228 512 206 C 490 228 470 244 440 268 Z" fill="url(#antiqueGold)" stroke="#3D2B14" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M 454 242 C 476 218 494 202 512 178 C 530 202 548 218 570 242" fill="none" stroke="#FFF4DC" stroke-width="2.2" opacity="0.72"/>
+      <circle cx="512" cy="186" r="10" fill="#E32C38" stroke="#FAF0D4" stroke-width="2"/>
+      <polygon points="384,742 458,742 452,764 390,764" fill="url(#antiqueGold)" stroke="#3D2B14" stroke-width="2"/>
+      <polygon points="566,742 640,742 634,764 572,764" fill="url(#antiqueGold)" stroke="#3D2B14" stroke-width="2"/>
+    </g>
+    <g filter="url(#chassisShadow)">
+      <path d="M 192 332 L 246 274 L 372 280 L 364 312 L 260 308 L 216 350 Z" fill="url(#antiqueGold)" stroke="#3B2A14" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M 832 332 L 778 274 L 652 280 L 660 312 L 764 308 L 808 350 Z" fill="url(#antiqueGold)" stroke="#3B2A14" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M 310 296 L 424 318 L 464 336 L 560 336 L 600 318 L 714 296 C 794 296 860 356 892 448 L 932 612 C 942 668 914 726 862 746 L 814 762 C 774 766 738 732 710 676 L 682 616 L 642 582 L 382 582 L 342 616 L 314 676 C 286 732 250 766 210 762 L 162 746 C 110 726 82 668 92 612 L 132 448 C 164 356 230 296 310 296 Z" fill="url(#forgedIron)" stroke="url(#antiqueGold)" stroke-width="8.5" stroke-linejoin="round"/>
+      <path d="M 314 314 L 420 334 L 462 352 L 562 352 L 604 334 L 710 314 C 782 314 842 368 872 454 L 908 608 C 916 654 894 704 850 722 L 810 736 C 778 738 750 710 724 660 L 694 598 L 646 562 L 378 562 L 330 598 L 300 660 C 274 710 246 738 214 736 L 174 722 C 130 704 108 654 116 608 L 152 454 C 182 368 242 314 314 314 Z" fill="url(#innerIron)" stroke="#08060A" stroke-width="3" stroke-linejoin="round"/>
+    </g>
+    <path d="M 190 442 L 154 612 L 182 706" fill="none" stroke="url(#antiqueGold)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.68"/>
+    <path d="M 834 442 L 870 612 L 842 706" fill="none" stroke="url(#antiqueGold)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.68"/>
+    <path d="M 320 305 L 424 326 L 464 344 L 560 344 L 600 326 L 704 305" fill="none" stroke="#FFF4DC" stroke-width="3" stroke-linecap="round" opacity="0.72"/>
+    <circle cx="170" cy="542" r="5" fill="#E6CC96"/><circle cx="164" cy="624" r="5" fill="#B59458"/>
+    <circle cx="854" cy="542" r="5" fill="#E6CC96"/><circle cx="860" cy="624" r="5" fill="#B59458"/>
+    <ellipse cx="512" cy="430" rx="96" ry="108" fill="#EE2836" opacity="0.5" filter="url(#emberBloom)"/>
+    <g>
+      <path d="M 512 344 L 570 426 L 512 522 L 454 426 Z" fill="#0B0508" stroke="url(#antiqueGold)" stroke-width="6" stroke-linejoin="round"/>
+      <polygon points="512,352 560,428 533.12,428 512,394.56" fill="#F23B45" opacity="1"/>
+      <polygon points="512,352 512,394.56 490.88,428 464,428" fill="#FFA890" opacity="1"/>
+      <polygon points="560,428 512,504 512,461.44 533.12,428" fill="#42030A" opacity="1"/>
+      <polygon points="464,428 490.88,428 512,461.44 512,504" fill="#7B0A16" opacity="1"/>
+      <polygon points="512,394.56 533.12,428 512,461.44 490.88,428" fill="#C41826" opacity="1"/>
+      <polygon points="512,394.56 512,428 490.88,428" fill="#FFDEC6" opacity="0.88"/>
+      <polygon points="533.12,428 512,461.44 512,428" fill="#7B0A16" opacity="0.48"/>
+      <polygon points="512,352 560,428 512,504 464,428" fill="none" stroke="#FFBEB2" stroke-width="2.2" stroke-linejoin="round" opacity="0.9"/>
+      <line x1="512" y1="394.56" x2="490.88" y2="428" stroke="#FFF7EE" stroke-width="1.6" opacity="0.88"/>
+      <circle cx="504.61" cy="415.29" r="6.72" fill="#FFFFFF" opacity="0.94"/>
+      <path d="M 450 426 L 478 416 L 478 436 Z" fill="url(#antiqueGold)"/>
+      <path d="M 574 426 L 546 416 L 546 436 Z" fill="url(#antiqueGold)"/>
+      <path d="M 512 336 L 522 368 L 502 368 Z" fill="url(#antiqueGold)"/>
+      <path d="M 512 530 L 522 496 L 502 496 Z" fill="url(#antiqueGold)"/>
+    </g>
+    <g>
+      <circle cx="276" cy="444" r="64" fill="#09070B" opacity="0.68"/>
+      <path d="M 266 390 L 286 390 Q 293 390 293 397 L 293 427 L 323 427 Q 330 427 330 434 L 330 454 Q 330 461 323 461 L 293 461 L 293 491 Q 293 498 286 498 L 266 498 Q 259 498 259 491 L 259 461 L 229 461 Q 222 461 222 454 L 222 434 Q 222 427 229 427 L 259 427 L 259 397 Q 259 390 266 390 Z" transform="translate(0,4)" fill="#040305" opacity="0.72"/>
+      <path d="M 266 390 L 286 390 Q 293 390 293 397 L 293 427 L 323 427 Q 330 427 330 434 L 330 454 Q 330 461 323 461 L 293 461 L 293 491 Q 293 498 286 498 L 266 498 Q 259 498 259 491 L 259 461 L 229 461 Q 222 461 222 454 L 222 434 Q 222 427 229 427 L 259 427 L 259 397 Q 259 390 266 390 Z" fill="url(#antiqueGold)" stroke="#49351A" stroke-width="2.4" stroke-linejoin="round"/>
+      <circle cx="276" cy="444" r="11.56" fill="#0D0A0E" opacity="0.6"/>
+      <circle cx="276" cy="444" r="6.8" fill="none" stroke="#F4E3C2" stroke-width="1.3" opacity="0.45"/>
+    </g>
+    <g>
+      <circle cx="748" cy="399" r="22.5" fill="#040305" opacity="0.72"/>
+      <circle cx="748" cy="396" r="22" fill="url(#antiqueGold)"/>
+      <circle cx="748" cy="396" r="18.5" fill="#0A080C"/>
+      <circle cx="748" cy="396" r="16.3" fill="#F2B644"/>
+      <circle cx="748" cy="396" r="16.3" fill="url(#gemGlassOverlay)"/>
+      <circle cx="742.82" cy="390.45" r="4.81" fill="#FFFFFF" opacity="0.9"/>
+    </g>
+    <g>
+      <circle cx="796" cy="447" r="22.5" fill="#040305" opacity="0.72"/>
+      <circle cx="796" cy="444" r="22" fill="url(#antiqueGold)"/>
+      <circle cx="796" cy="444" r="18.5" fill="#0A080C"/>
+      <circle cx="796" cy="444" r="16.3" fill="#EA323C"/>
+      <circle cx="796" cy="444" r="16.3" fill="url(#gemGlassOverlay)"/>
+      <circle cx="790.82" cy="438.45" r="4.81" fill="#FFFFFF" opacity="0.9"/>
+    </g>
+    <g>
+      <circle cx="748" cy="495" r="22.5" fill="#040305" opacity="0.72"/>
+      <circle cx="748" cy="492" r="22" fill="url(#antiqueGold)"/>
+      <circle cx="748" cy="492" r="18.5" fill="#0A080C"/>
+      <circle cx="748" cy="492" r="16.3" fill="#4C8DF8"/>
+      <circle cx="748" cy="492" r="16.3" fill="url(#gemGlassOverlay)"/>
+      <circle cx="742.82" cy="486.45" r="4.81" fill="#FFFFFF" opacity="0.9"/>
+    </g>
+    <g>
+      <circle cx="700" cy="447" r="22.5" fill="#040305" opacity="0.72"/>
+      <circle cx="700" cy="444" r="22" fill="url(#antiqueGold)"/>
+      <circle cx="700" cy="444" r="18.5" fill="#0A080C"/>
+      <circle cx="700" cy="444" r="16.3" fill="#28BF7B"/>
+      <circle cx="700" cy="444" r="16.3" fill="url(#gemGlassOverlay)"/>
+      <circle cx="694.82" cy="438.45" r="4.81" fill="#FFFFFF" opacity="0.9"/>
+    </g>
+    <g id="stick">
+      <circle cx="398" cy="584" r="79" fill="#040305" opacity="0.72"/>
+      <circle cx="398" cy="578" r="74" fill="url(#antiqueGold)"/>
+      <circle cx="398" cy="578" r="68.5" fill="#070609"/>
+      <circle cx="398" cy="578" r="66" fill="none" stroke="#F23D44" stroke-width="4.8" opacity="0.7"/>
+      <circle cx="398" cy="583" r="54" fill="#030204" opacity="0.78"/>
+      <circle cx="398" cy="578" r="54" fill="url(#stickCap2)"/>
+      <path stroke="#ECD4A2" stroke-width="1.8" stroke-linecap="round" opacity="0.46" d="M398 536.42L398 527.24
+      M408.76 537.84L411.14 528.97
+      M418.79 541.99L423.38 534.04
+      M427.4 548.6L433.89 542.11
+      M434.01 557.21L441.96 552.62
+      M438.16 567.24L447.03 564.86
+      M439.58 578L448.76 578
+      M438.16 588.76L447.03 591.14
+      M434.01 598.79L441.96 603.38
+      M427.4 607.4L433.89 613.89
+      M418.79 614.01L423.38 621.96
+      M408.76 618.16L411.14 627.03
+      M398 619.58L398 628.76
+      M387.24 618.16L384.86 627.03
+      M377.21 614.01L372.62 621.96
+      M368.6 607.4L362.11 613.89
+      M361.99 598.79L354.04 603.38
+      M357.84 588.76L348.97 591.14
+      M356.42 578L347.24 578
+      M357.84 567.24L348.97 564.86
+      M361.99 557.21L354.04 552.62
+      M368.6 548.6L362.11 542.11
+      M377.21 541.99L372.62 534.04
+      M387.24 537.84L384.86 528.97"/>
+      <circle cx="398" cy="578" r="36.72" fill="url(#stickDish2)" stroke="#0B090D" stroke-width="2.2"/>
+      <path d="M 359.12 547.76 A 49.68 49.68 0 0 1 431.48 542.36" fill="none" stroke="#F7EAD0" stroke-width="2.9" stroke-linecap="round" opacity="0.82"/>
+      <path d="M 376.7 598.56 A 29.38 29.38 0 0 0 420.03 597.09" fill="none" stroke="#DFC89E" stroke-width="1.6" stroke-linecap="round" opacity="0.38"/>
+    </g>
+    <use href="#stick" x="228"/>
+  </g>
 </svg>

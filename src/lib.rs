@@ -1,4 +1,4 @@
-//! Standalone Mac controller core. The release library is linked into the
+//! Controller core for the native Mac client. The release library is linked into the
 //! native dylib with panic=abort. No unwinding through the C ABI is allowed.
 #![deny(unsafe_op_in_unsafe_fn)]
 

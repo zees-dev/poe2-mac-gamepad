@@ -1,4 +1,4 @@
-// Game checks use private copies and a standalone child process as the launch target.
+// Game checks use private copies and a test child process as the launch target.
 #include "../launcher/Game.m"
 #include <stdio.h>
 
@@ -74,7 +74,7 @@ static void TestBadPaths(void) {
 static void TestInstalled(void) {
     NSString *installed = PGDefaultGamePath(), *boot = @"/Applications/Path of Exile 2.app";
     if (![fm fileExistsAtPath:installed]) {
-        puts("SKIP: no standalone game at the default path");
+        puts("SKIP: no native Mac client at the default path");
         return;
     }
     CHECK(PGCheckGame(@"", NULL) == nil);

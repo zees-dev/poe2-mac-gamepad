@@ -1,6 +1,6 @@
 use std::{ffi::c_void, mem};
 
-// The only supported standalone arm64 client. See docs/patches.md before editing.
+// The only supported native Mac client build (arm64). See docs/patches.md before editing.
 // tools/identity.rs exports just the values used by the Apple adapters.
 pub const POE_NAME: &str = "Path of Exile 2";
 pub const POE_BUNDLE: &str = "com.GGG.PathOfExile2";

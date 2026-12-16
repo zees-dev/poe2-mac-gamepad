@@ -169,7 +169,7 @@ jobs:
 
           ## Compatibility
 
-          Apple Silicon • macOS 13+ launcher • standalone PoE 2 build ${build%.zip} only.
+          Apple Silicon • macOS 13+ launcher • native PoE 2 Mac client from GGG (build ${build%.zip} only).
           The app is ad hoc signed and has not been notarized by Apple.
 
           EOF

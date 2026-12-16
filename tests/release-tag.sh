@@ -40,7 +40,7 @@ no '' v1.2.9999
 if tools/release-tag v1.0.0 v1.0.1 </dev/null >/dev/null 2>&1; then echo "FAIL: two arguments" >&2; fail=1; fi
 [ ! -e "$tmp/pwned" ] || { echo "FAIL: input executed" >&2; fail=1; }
 
-# Standalone packaging rejects a bad RELEASE_TAG before staging anything.
+# The packager rejects a bad RELEASE_TAG before staging anything.
 mkdir "$tmp/repo" && cp -R tools "$tmp/repo/"
 for tag in '' v1.2 v01.2.3 'v1.2.3;id' v0.0.0; do
     if RELEASE_TAG=$tag "$tmp/repo/tools/package-launcher" >/dev/null 2>&1 || [ -e "$tmp/repo/dist" ]; then

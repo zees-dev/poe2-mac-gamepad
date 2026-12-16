@@ -556,7 +556,7 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
     name.textColor = RGB(0xF8F1E3, 1);
     name.alignment = NSTextAlignmentCenter;
 
-    NSTextField *subtitle = WrappingLabel(@"Controller support for the\nstandalone Mac client",
+    NSTextField *subtitle = WrappingLabel(@"Controller support for the\nnative Mac client",
                                           11.0, NSFontWeightRegular, RGB(0xABA5B8, 1));
     subtitle.alignment = NSTextAlignmentCenter;
 

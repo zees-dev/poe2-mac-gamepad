@@ -10,5 +10,5 @@ if ! xcrun dwarfdump --uuid "$exe" | grep -Fq "UUID: $uuid (arm64)"; then
     exit 1
 fi
 build=$(awk -F '"' '/^#define POE_BUILD / {print $2}' .build/Patch.h)
-echo "Verified known standalone build $build (identity only; controller behavior requires a smoke test)." >&2
+echo "Verified known build $build of the native Mac client (identity only; controller behavior requires a smoke test)." >&2
 printf '%s\n' "$exe"

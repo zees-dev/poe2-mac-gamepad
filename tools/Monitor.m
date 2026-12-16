@@ -7,7 +7,7 @@ int main(int argc, const char *argv[]) {
         if (argc > 2) return 2;
         NSTimeInterval duration = argc == 2 ? atof(argv[1]) : 3;
         if (!(duration > 0 && duration <= 300)) return 2;
-        // This standalone terminal process has no foreground window.
+        // The terminal monitor has no foreground window.
         GCController.shouldMonitorBackgroundEvents = YES;
         PadStart();
         const char *families[] = {"extended", "DualShock 4", "DualSense", "Xbox"};

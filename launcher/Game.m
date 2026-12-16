@@ -70,7 +70,7 @@ NSString *PGCheckGame(NSString *input, NSString **resolved) {
     NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[app stringByAppendingPathComponent:@"Contents/Info.plist"]];
     if (![Real(exe) isEqualToString:exe] || ![info[@"CFBundleExecutable"] isEqual:Name] ||
         ![info[@"CFBundleIdentifier"] isEqual:@POE_BUNDLE] || !Signed(app, 0, GGG))
-        return @"Couldn’t verify the signed game. Choose an unmodified standalone installation.";
+        return @"Couldn’t verify the signed game. Choose an unmodified copy of the native Mac client from GGG.";
     NSString *build = info[@"CFBundleVersion"];
     if (![build isEqual:@POE_BUILD]) {
         if ([app isEqual:@"/Applications/" POE_NAME ".app"])

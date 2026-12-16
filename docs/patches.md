@@ -2,7 +2,7 @@
 
 Run `make patch-check` from this checkout. For a custom install use `make patch-check GAME_APP="/path/to/Path of Exile 2.app"`. This reads the game without opening it, signing in or changing any files in the installation.
 
-- **Verified known build** means the standalone app, developer signature, build, executable hash and arm64 UUID match. The command then runs the simulated controller smoke tests.
+- **Verified known build** means the native Mac client’s identity, developer signature, build, executable hash and arm64 UUID match. The command then runs the simulated controller smoke tests.
 - **Incompatible or unverified** means stop and use the official launcher. A changed executable, bad signature or the updater in Applications can cause this.
 - **Missing** means the game was not found. Check the installation or pass its folder.
 

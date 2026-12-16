@@ -12,7 +12,7 @@ int main(int argc, const char **argv) {
         }
         NSString *path = PGGamePath(input);
         if (![NSFileManager.defaultManager fileExistsAtPath:path]) {
-            fprintf(stderr, "Missing standalone client at %s\n", path.fileSystemRepresentation);
+            fprintf(stderr, "Missing native Mac client at %s\n", path.fileSystemRepresentation);
             return 2;
         }
         NSString *app = nil;

@@ -69,7 +69,7 @@ static void start(void) {
             PadStart();
             updateClient = (void *)method_getImplementation(tick);
             method_setImplementation(tick, (IMP)frame);
-            LOG("standalone " POE_BUILD " frame entry verified");
+            LOG("native Mac client build " POE_BUILD " frame entry verified");
         });
     }
 }

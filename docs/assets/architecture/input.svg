@@ -1,0 +1,212 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" width="1000" height="800" role="img" aria-labelledby="input-title input-desc">
+  <title id="input-title">Controller input each frame</title>
+  <desc id="input-desc">Once per frame on the main thread, frame() wraps ApplicationBridge updateClient. Apple's GameController supplies the current pad. A gate passes input only while the game is focused and the keyboard lock is off; otherwise the sample is neutral. PadPoll, ClientSample and BackendPublish build one frame sample of 16 buttons and 6 axes. The shared provider adapter answers the game's existing controller interface: list and connected feed the Options input picker, art picks PlayStation or Xbox prompt art for prompts and the native HUD, and sample feeds native input. Choosing Click to Move or WASD in Options locks the gate; choosing Controller unlocks it. No controller is needed to start.</desc>
+  <style>
+    .t { font-family: Georgia, 'Times New Roman', serif; fill: #efe4cc; }
+    .b { font-family: Arial, Helvetica, sans-serif; font-size: 18px; fill: #efe4cc; }
+    .m { font-family: Menlo, Consolas, 'DejaVu Sans Mono', monospace; font-size: 18px; }
+    .dim { fill: #b3a891; }
+    .lab { font-family: Arial, Helvetica, sans-serif; font-size: 18px; font-weight: 700; letter-spacing: 2.5px; fill: #6cc6b9; }
+    .eb { font-family: Arial, Helvetica, sans-serif; font-size: 18px; font-weight: 700; letter-spacing: 4px; fill: #d9ab52; }
+    .card { fill: #24222b; stroke: #4a4453; stroke-width: 1.3; }
+  </style>
+  <defs>
+    <linearGradient id="i-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d1b22"/>
+      <stop offset="1" stop-color="#121116"/>
+    </linearGradient>
+    <radialGradient id="i-halo" cx="0.5" cy="0" r="0.75">
+      <stop offset="0" stop-color="#d9ab52" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#d9ab52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="i-game" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a2a2b"/>
+      <stop offset="1" stop-color="#141819"/>
+    </linearGradient>
+    <radialGradient id="i-orb" cx="0.4" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#8fe0d4"/>
+      <stop offset="0.45" stop-color="#2f7f78"/>
+      <stop offset="1" stop-color="#10201f"/>
+    </radialGradient>
+    <filter id="i-blur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <marker id="i-a-teal" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L11 6 L1 11 L3.5 6 Z" fill="#6cc6b9"/>
+    </marker>
+    <marker id="i-a-gold" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L11 6 L1 11 L3.5 6 Z" fill="#d9ab52"/>
+    </marker>
+    <marker id="i-a-sapph" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L11 6 L1 11 L3.5 6 Z" fill="#7fa2ea"/>
+    </marker>
+    <marker id="i-a-ember" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L11 6 L1 11 L3.5 6 Z" fill="#e08a62"/>
+    </marker>
+    <g id="i-corner" fill="none" stroke="#d9ab52" stroke-width="1.4" stroke-opacity="0.7">
+      <path d="M30 16 H70 M16 30 V70"/>
+      <path d="M34 24 Q24 24 24 34" stroke-opacity="0.45"/>
+      <path d="M16 8 L24 16 L16 24 L8 16 Z" fill="#d9ab52" fill-opacity="0.85" stroke="none"/>
+    </g>
+  </defs>
+
+  <!-- canvas -->
+  <rect width="1000" height="800" rx="28" fill="url(#i-bg)"/>
+  <rect width="1000" height="400" rx="28" fill="url(#i-halo)"/>
+  <rect x="12.5" y="12.5" width="975" height="775" rx="18" fill="none" stroke="#d9ab52" stroke-opacity="0.28"/>
+  <use href="#i-corner" transform="translate(4 4)"/>
+  <use href="#i-corner" transform="translate(996 4) scale(-1 1)"/>
+  <use href="#i-corner" transform="translate(4 796) scale(1 -1)"/>
+  <use href="#i-corner" transform="translate(996 796) scale(-1 -1)"/>
+
+  <!-- header -->
+  <text id="i-eyebrow" class="eb" x="60" y="62">EVERY FRAME</text>
+  <path d="M236 56 H896" stroke="#d9ab52" stroke-opacity="0.35"/>
+  <path d="M904 50 L910 56 L904 62 L898 56 Z" fill="#d9ab52" fill-opacity="0.7"/>
+  <text id="i-title" class="t" x="60" y="100" font-size="30">From Apple’s GameController to the game’s own input</text>
+
+  <!-- frame rail -->
+  <rect x="36" y="120" width="928" height="44" rx="22" fill="#1f1d25" stroke="#d9ab52" stroke-opacity="0.4"/>
+  <g transform="translate(64 142)" fill="none" stroke="#d9ab52" stroke-width="2" stroke-linecap="round">
+    <path d="M8.5 -5 A10 10 0 1 0 9 4"/>
+    <path d="M3.5 -6 L9 -5.5 L9.5 -11" stroke-linejoin="round"/>
+  </g>
+  <text id="i-rail" class="b" x="88" y="148">On each main-thread update, <tspan class="m" fill="#f3d38d">frame()</tspan> wraps <tspan class="m" fill="#f3d38d">ApplicationBridge updateClient</tspan></text>
+
+  <!-- 1 GameController -->
+  <rect class="card" x="36" y="186" width="220" height="228" rx="16"/>
+  <g transform="translate(146 232)">
+    <path d="M-30 -16 C-40 -16 -44 -6 -44 4 C-44 16 -40 24 -33 24 C-27 24 -24 17 -18 11 H18 C24 17 27 24 33 24 C40 24 44 16 44 4 C44 -6 40 -16 30 -16 Z" fill="#2c2933" stroke="#efe4cc" stroke-width="1.8" stroke-linejoin="round"/>
+    <rect x="-31" y="-4" width="14" height="4" rx="1" fill="#efe4cc"/>
+    <rect x="-26" y="-9" width="4" height="14" rx="1" fill="#efe4cc"/>
+    <circle cx="26" cy="-8" r="2.8" fill="#d9ab52"/>
+    <circle cx="32" cy="-2" r="2.8" fill="#d9ab52"/>
+    <circle cx="26" cy="4" r="2.8" fill="#d9ab52"/>
+    <circle cx="20" cy="-2" r="2.8" fill="#d9ab52"/>
+    <circle cx="-10" cy="7" r="6" fill="#1b1a20" stroke="#6cc6b9" stroke-width="1.6"/>
+    <circle cx="10" cy="7" r="6" fill="#1b1a20" stroke="#6cc6b9" stroke-width="1.6"/>
+    <rect x="-5" y="-11" width="10" height="3" rx="1.5" fill="#6cc6b9"/>
+  </g>
+  <text id="i-gc-title" class="t" x="146" y="290" font-size="22" text-anchor="middle">GameController</text>
+  <text id="i-gc-1" class="m" x="146" y="322" text-anchor="middle" fill="#6cc6b9">GCController</text>
+  <text id="i-gc-2" class="b" x="146" y="350" text-anchor="middle">current pad first</text>
+  <text id="i-gc-3" class="b" x="146" y="386" text-anchor="middle" fill="#d9ab52" font-style="italic">none needed to start</text>
+
+  <path d="M258 300 H288" stroke="#6cc6b9" stroke-width="2.4" marker-end="url(#i-a-teal)"/>
+
+  <!-- 2 gate -->
+  <rect class="card" x="292" y="186" width="174" height="228" rx="16"/>
+  <g transform="translate(379 232)" fill="none" stroke="#d9ab52" stroke-width="1.8" stroke-linecap="round">
+    <path d="M-22 22 V-4 A22 22 0 0 1 22 -4 V22" stroke-width="2.2"/>
+    <path d="M-12 -15 V18 M-4 -21 V18 M4 -21 V18 M12 -15 V18"/>
+    <path d="M-20 -3 H20 M-21 9 H21"/>
+    <path d="M-14 18 L-12 24 L-10 18 M-6 18 L-4 24 L-2 18 M2 18 L4 24 L6 18 M10 18 L12 24 L14 18" stroke-width="1.4"/>
+  </g>
+  <text id="i-gate-title" class="t" x="379" y="290" font-size="22" text-anchor="middle">Gate</text>
+  <text id="i-gate-1" class="b" x="379" y="322" text-anchor="middle">game in focus</text>
+  <text id="i-gate-2" class="b" x="379" y="350" text-anchor="middle">pad enabled</text>
+  <text id="i-gate-3" class="b dim" x="379" y="386" text-anchor="middle" font-style="italic">else neutral</text>
+
+  <path d="M468 300 H498" stroke="#6cc6b9" stroke-width="2.4" marker-end="url(#i-a-teal)"/>
+
+  <!-- 3 frame sample -->
+  <rect class="card" x="502" y="186" width="220" height="228" rx="16"/>
+  <g transform="translate(612 230)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-44 0 H-24" stroke="#4a4453" stroke-width="2"/>
+    <path d="M24 0 H44" stroke="#4a4453" stroke-width="2"/>
+    <path d="M-24 0 L-16 -14 L-8 14 L0 -20 L8 12 L16 -8 L24 0" stroke="#6cc6b9" stroke-width="2.2"/>
+    <circle cx="0" cy="-20" r="3" fill="#d9ab52" stroke="none"/>
+  </g>
+  <text id="i-sample-title" class="t" x="612" y="284" font-size="22" text-anchor="middle">Frame sample</text>
+  <text id="i-sample-1" class="m" x="612" y="316" text-anchor="middle" fill="#6cc6b9">PadPoll</text>
+  <text id="i-sample-2" class="m" x="612" y="340" text-anchor="middle" fill="#6cc6b9">ClientSample</text>
+  <text id="i-sample-3" class="m" x="612" y="364" text-anchor="middle" fill="#6cc6b9">BackendPublish</text>
+  <text id="i-sample-4" class="b dim" x="612" y="396" text-anchor="middle">16 buttons, 6 axes</text>
+
+  <path d="M724 300 H754" stroke="#6cc6b9" stroke-width="2.4" marker-end="url(#i-a-teal)"/>
+
+  <!-- 4 shared provider adapter -->
+  <rect x="764" y="196" width="190" height="208" rx="16" fill="#d9ab52" fill-opacity="0.22" filter="url(#i-blur)"/>
+  <rect x="758" y="186" width="206" height="228" rx="16" fill="#2b2418" stroke="#d9ab52" stroke-width="1.8"/>
+  <text id="i-adapter-1" class="t" x="861" y="220" font-size="22" text-anchor="middle">Shared provider</text>
+  <text id="i-adapter-2" class="t" x="861" y="246" font-size="22" text-anchor="middle">adapter</text>
+  <path d="M790 262 H932" stroke="#d9ab52" stroke-opacity="0.35"/>
+  <circle cx="796" cy="288" r="5" fill="#7fa2ea"/>
+  <text id="i-port-list" class="m" x="812" y="294" fill="#efe4cc">list</text>
+  <circle cx="796" cy="316" r="5" fill="#7fa2ea"/>
+  <text id="i-port-connected" class="m" x="812" y="322" fill="#efe4cc">connected</text>
+  <circle cx="796" cy="344" r="5" fill="#d9ab52"/>
+  <text id="i-port-art" class="m" x="812" y="350" fill="#efe4cc">art</text>
+  <circle cx="796" cy="372" r="5" fill="#6cc6b9"/>
+  <text id="i-port-sample" class="m" x="812" y="378" fill="#efe4cc">sample</text>
+  <circle cx="790" cy="414" r="5" fill="#7fa2ea" stroke="#2b2418" stroke-width="2"/>
+  <circle cx="850" cy="414" r="5" fill="#d9ab52" stroke="#2b2418" stroke-width="2"/>
+  <circle cx="910" cy="414" r="5" fill="#6cc6b9" stroke="#2b2418" stroke-width="2"/>
+
+  <!-- the game -->
+  <rect x="36" y="492" width="928" height="282" rx="18" fill="url(#i-game)" stroke="#6cc6b9" stroke-width="1.8"/>
+  <rect x="44" y="500" width="912" height="266" rx="12" fill="none" stroke="#6cc6b9" stroke-opacity="0.25"/>
+
+  <text id="i-game-label" class="lab" x="156" y="542" text-anchor="middle">IN THE GAME</text>
+  <g transform="translate(156 594)">
+    <circle r="30" fill="none" stroke="#d9ab52" stroke-width="1.6"/>
+    <circle r="24" fill="none" stroke="#d9ab52" stroke-opacity="0.4"/>
+    <path d="M0 -20 L13 0 L0 20 L-13 0 Z" fill="#2b2418" stroke="#d9ab52" stroke-width="1.6"/>
+    <circle r="4.5" fill="#6cc6b9"/>
+    <path d="M0 -38 V-32 M0 32 V38 M-38 0 H-32 M32 0 H38" stroke="#d9ab52" stroke-width="1.6"/>
+  </g>
+  <text id="i-game-title" class="t" x="156" y="660" font-size="24" text-anchor="middle">Path of Exile 2</text>
+  <text id="i-game-1" class="b dim" x="156" y="690" text-anchor="middle">its own systems</text>
+  <text id="i-game-2" class="b dim" x="156" y="716" text-anchor="middle">draw every icon</text>
+
+  <!-- options picker -->
+  <rect class="card" x="290" y="518" width="196" height="234" rx="14"/>
+  <text id="i-options-title" class="t" x="370" y="552" font-size="20" text-anchor="end">Options</text>
+  <path d="M378 545 H394 M389 540 L395 545 L389 550" fill="none" stroke="#efe4cc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text id="i-options-title-2" class="t" x="402" y="552" font-size="20">Input</text>
+  <rect x="306" y="568" width="164" height="34" rx="7" fill="#1b1a20" stroke="#4a4453"/>
+  <text id="i-options-1" class="b" x="320" y="591">Click to Move</text>
+  <rect x="306" y="608" width="164" height="34" rx="7" fill="#1b1a20" stroke="#4a4453"/>
+  <text id="i-options-2" class="b" x="320" y="631">WASD</text>
+  <rect x="306" y="648" width="164" height="34" rx="7" fill="#7fa2ea" fill-opacity="0.18" stroke="#7fa2ea" stroke-width="1.6"/>
+  <text id="i-options-3" class="b" x="320" y="671" font-weight="700">Controller</text>
+  <path d="M440 659 L448 665 L456 659" fill="none" stroke="#7fa2ea" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text id="i-options-4" class="b dim" x="388" y="716" text-anchor="middle">row in the existing</text>
+  <text id="i-options-5" class="b dim" x="388" y="740" text-anchor="middle">picker</text>
+
+  <!-- prompts and HUD -->
+  <rect class="card" x="510" y="518" width="220" height="234" rx="14"/>
+  <text id="i-prompts-title" class="t" x="620" y="552" font-size="20" text-anchor="middle">Prompts + HUD</text>
+  <text id="i-prompts-1" class="b" x="528" y="590" fill="#f3d38d" font-weight="700">PlayStation art</text>
+  <text id="i-prompts-2" class="b dim" x="528" y="614">DS4, DualSense</text>
+  <text id="i-prompts-3" class="b" x="528" y="650" fill="#f3d38d" font-weight="700">Xbox art</text>
+  <text id="i-prompts-4" class="b dim" x="528" y="674">Xbox, Switch, other</text>
+  <path d="M528 692 H712" stroke="#d9ab52" stroke-opacity="0.3"/>
+  <path d="M534 716 L540 722 L534 728 L528 722 Z" fill="#d9ab52"/>
+  <text id="i-prompts-5" class="b" x="550" y="729">native HUD</text>
+
+  <!-- native input -->
+  <rect class="card" x="758" y="518" width="190" height="234" rx="14"/>
+  <text id="i-native-title" class="t" x="853" y="552" font-size="20" text-anchor="middle">Native input</text>
+  <text id="i-native-1" class="b" x="853" y="588" text-anchor="middle">menus and focus</text>
+  <text id="i-native-2" class="b" x="853" y="614" text-anchor="middle">actions</text>
+  <text id="i-native-3" class="b dim" x="853" y="640" text-anchor="middle">your bindings</text>
+  <g transform="translate(853 696)">
+    <circle r="34" fill="#6cc6b9" fill-opacity="0.18" filter="url(#i-blur)"/>
+    <circle r="26" fill="url(#i-orb)" stroke="#d9ab52" stroke-width="1.8"/>
+    <path d="M-14 -12 Q-4 -22 10 -16" fill="none" stroke="#e8fff9" stroke-opacity="0.55" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M0 -34 V-30 M0 30 V34 M-34 0 H-30 M30 0 H34" stroke="#d9ab52" stroke-width="1.6"/>
+  </g>
+  <!-- routes into the game -->
+  <path d="M790 419 V434 H452 Q446 434 446 440 V512" fill="none" stroke="#7fa2ea" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#i-a-sapph)"/>
+  <path d="M850 419 V454 H626 Q620 454 620 460 V512" fill="none" stroke="#d9ab52" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#i-a-gold)"/>
+  <path d="M910 419 V512" fill="none" stroke="#6cc6b9" stroke-width="2.4" marker-end="url(#i-a-teal)"/>
+  <text id="i-route-list" class="b" x="458" y="476" fill="#7fa2ea">list · connected</text>
+  <text id="i-route-art" class="b" x="632" y="480" fill="#d9ab52">art</text>
+  <text id="i-route-sample" class="b" x="898" y="480" fill="#6cc6b9" text-anchor="end">sample</text>
+
+  <!-- keyboard lock back to the gate -->
+  <path d="M330 518 V420" fill="none" stroke="#e08a62" stroke-width="2.4" stroke-dasharray="8 5" marker-end="url(#i-a-ember)"/>
+  <text id="i-lock-1" class="b" x="316" y="446" fill="#e08a62" text-anchor="end">Click to Move or WASD locks</text>
+  <text id="i-lock-2" class="b" x="316" y="472" fill="#e08a62" text-anchor="end">Controller unlocks</text>
+</svg>

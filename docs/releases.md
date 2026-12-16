@@ -1,0 +1,63 @@
+# Releases
+
+The [Release workflow](../.github/workflows/release.yml) builds the selected `main` commit for Apple Silicon, checks an independent rebuild, publishes a versioned ZIP and SHA256SUMS, then downloads them on a fresh macOS runner. GitHub adds source ZIP and tar archives for the same tag. A push or merge alone never publishes anything.
+
+## Verify a download
+
+Start in an empty directory. Use the version you actually want, and independently check the commit on the release page. GitHub CLI requires access to private releases.
+
+```sh
+repo=zees-dev/poe2-mac-gamepad
+tag=v0.1.0
+gh release download "$tag" --repo "$repo" --pattern '*.zip' --pattern SHA256SUMS
+zip=$(find . -maxdepth 1 -name 'PoE2-Gamepad-*.zip' -print)
+shasum -a 256 -c SHA256SUMS
+sha=$(gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha)
+echo "$sha"
+```
+
+Check for one ZIP and an **OK** result. A checksum detects changes against a trusted digest. Someone who can replace both files can also replace the checksum. Compare the digest with the [Actions run](https://github.com/zees-dev/poe2-mac-gamepad/actions/workflows/release.yml) and inspect its **Verify published assets** job.
+
+For releases that include GitHub build provenance, verify the binary archive against the expected repository, workflow, branch and reviewed commit.
+
+```sh
+gh attestation verify "$zip" --repo "$repo" \
+  --signer-workflow "$repo/.github/workflows/release.yml" \
+  --source-ref refs/heads/main --source-digest "$sha" --deny-self-hosted-runners
+```
+
+A valid attestation links the exact ZIP to a GitHub Actions run. It does not audit the code, guarantee account safety or substitute for Apple notarization. Review the source, including the workflow and its pinned actions, at that commit. Stop on any discrepancy.
+
+### Compare with your own build
+
+Unzip into a fresh folder. Check the signature and compare the contents with a rebuild using the same version and toolchain. Review the checked-out source before running its build.
+
+```sh
+ditto -x -k "$zip" downloaded
+codesign --verify --deep --strict "downloaded/PoE 2 Gamepad.app"
+gh repo clone "$repo" source -- --branch "$tag" --depth 1
+test "$(git -C source rev-parse HEAD)" = "$sha" &&
+  RELEASE_TAG="$tag" make -C source -j4 package &&
+  diff -rq "source/dist/PoE 2 Gamepad.app" "downloaded/PoE 2 Gamepad.app"
+```
+
+No differences means the files inside both apps match byte for byte. ZIP timestamps can vary. A different SDK, compiler or system icon renderer can change output too. Investigate differences before running the app. An ad hoc signature checks integrity without establishing a publisher identity.
+
+## Cut a release
+
+Use the repository skill **$poe2-release** with an explicit release request. It compares the previous stable release to the full remote `main` SHA, proposes the SemVer increment and writes player-facing highlights. For a planning-only request it stops before dispatch. The agent passes the reviewed commit to Actions so a branch change cannot silently change the release.
+
+For manual operation, open **Actions → Release → Run workflow** on `main`. Leave the inputs blank for the next stable patch, beginning at `v0.1.0`. Supply a higher `vX.Y.Z` for a minor or major release. The same workflow accepts dispatches through the GitHub CLI or API. All releases inherit repository visibility.
+
+The workflow owns the release template. It includes the risk notice, **Highlights**, **Compatibility**, **Download and verify**, the exact source commit and a link to the run. GitHub appends generated release notes. You can edit the description later. Treat the published tag and binaries as fixed.
+
+1. **Build** checks out the dispatched SHA with read-only access. It runs the tests, stamps the staged bundle, signs the app ad hoc and checks an extracted copy. No game installation or account is needed.
+2. **Compare** checks the original ZIP digest on a fresh Mac, independently rebuilds the same commit and compares every file in the app. A difference stops publication before a tag is created.
+3. **Publish** checks the artifact digest, visibility and head of `main` before creating provenance where supported. It rechecks visibility and the commit before reserving the tag. GitHub CLI uploads both files before publishing. Only this job has permission to publish.
+4. **Verify published assets** resolves the tag, downloads the release, matches the original digest, validates the bundle and library, and checks provenance when present. Wait for this job to pass before sharing a link.
+
+Public builds require [GitHub artifact attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations). Private repositories need Enterprise Cloud for that feature. On a supported private repository set the Actions variable `PRIVATE_ATTESTATIONS=true` to enable it. Otherwise private releases use the checksum and independent rebuild and say that the attestation is absent. Making an old private build public does not add an attestation retroactively.
+
+**Failure recovery.** A failed run may already have created a tag, draft or published release. Inspect all three before acting. Retry only a failed verification job after a transient failure. Do not replace an existing tag or binary. A reserved tag without a release retires that version. Correct the failure in a new commit and choose a higher version. If the deliverable must change, release a new reviewed commit and version.
+
+**Before public distribution**, obtain written guidance from GGG for this integration, source, distribution and screenshots. Configure Developer ID signing and Apple notarization for normal downloaded-app use. The local packager accepts `DEVELOPER_ID_APPLICATION` for opt-in signing. The workflow deliberately uses no personal signing identity. Timestamped signatures and stapling will require a separate pre-signing comparison step.

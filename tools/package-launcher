@@ -1,0 +1,79 @@
+#!/bin/sh
+# Assemble only the four runtime inputs. The development directory contains
+# test drivers and must never be copied into the app.
+set -eu
+cd "$(dirname "$0")/.."
+# RELEASE_TAG=vX.Y.Z stamps the staged bundle version and names the archive.
+version=
+if [ -n "${RELEASE_TAG+set}" ]; then
+    if [ "$(tools/release-tag "$RELEASE_TAG" </dev/null)" != "$RELEASE_TAG" ]; then
+        echo "Invalid RELEASE_TAG: want vMAJOR.MINOR.PATCH." >&2
+        exit 1
+    fi
+    version=${RELEASE_TAG#v}
+fi
+mkdir -p dist
+stage=$(mktemp -d dist/.pack.XXXXXX)
+app="PoE 2 Gamepad.app"
+cleanup_stage() {
+    if [ -d "$stage/previous.app" ] && [ ! -e "dist/$app" ]; then
+        mv "$stage/previous.app" "dist/$app" || return 1
+    fi
+    rm -rf "$stage"
+}
+trap cleanup_stage EXIT
+bundle="$stage/$app"
+contents="$bundle/Contents"
+exe=PoE2GamepadLauncher
+lib=PoE2Gamepad.dylib
+build=$(awk -F '"' '/^#define POE_BUILD / {print $2}' src/Build.h)
+zip="PoE2-Gamepad-macOS-arm64-$build.zip"
+if [ -n "$version" ]; then
+    case $build in ''|*[!0-9]*) echo "Invalid POE_BUILD." >&2; exit 1 ;; esac
+    zip="PoE2-Gamepad-$RELEASE_TAG-macOS-arm64-$build.zip"
+fi
+mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources"
+install -m 755 ".build/launcher/$exe" "$contents/MacOS/$exe"
+install -m 755 ".build/$lib" "$contents/Frameworks/$lib"
+install -m 644 launcher/Info.plist "$contents/Info.plist"
+if [ -n "$version" ]; then
+    plutil -replace CFBundleShortVersionString -string "$version" "$contents/Info.plist"
+    plutil -replace CFBundleVersion -string "$version" "$contents/Info.plist"
+fi
+install -m 644 .build/launcher/Gamepad.icns "$contents/Resources/Gamepad.icns"
+plutil -lint "$contents/Info.plist"
+
+# Developer ID is opt-in. Local builds never use a keychain identity or
+# contact a timestamp or notarization service.
+sign_app_code() {
+    if [ -n "${DEVELOPER_ID_APPLICATION:-}" ]; then
+        codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$1"
+    else
+        codesign --force --options runtime --timestamp=none --sign - "$1"
+    fi
+}
+sign_app_code "$contents/Frameworks/$lib"
+sign_app_code "$bundle"
+codesign --verify --strict --deep "$bundle"
+ditto -c -k --keepParent --norsrc "$bundle" "$stage/$zip"
+
+# Verify the archive after relocation, including handling of spaces.
+copy="$stage/Extracted app"
+ditto -x -k "$stage/$zip" "$copy"
+codesign --verify --strict --deep "$copy/$app"
+test -x "$copy/$app/Contents/MacOS/$exe"
+cmp "$contents/Frameworks/$lib" "$copy/$app/Contents/Frameworks/$lib"
+if [ -n "$version" ]; then
+    test "$(plutil -extract CFBundleVersion raw "$copy/$app/Contents/Info.plist")" = "$version"
+fi
+if [ -e "dist/$app" ]; then
+    if [ -L "dist/$app" ] || [ "$(plutil -extract CFBundleIdentifier raw "dist/$app/Contents/Info.plist")" != io.github.zees-dev.PoE2Gamepad ]; then
+        echo "Move the existing dist/$app aside before packaging." >&2
+        exit 1
+    fi
+    mv "dist/$app" "$stage/previous.app"
+fi
+mv "$bundle" "dist/$app"
+mv "$stage/$zip" "dist/$zip"
+printf 'Built %s\n' "dist/$app"
+shasum -a 256 "dist/$zip"

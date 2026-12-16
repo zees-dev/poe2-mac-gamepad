@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+if /usr/bin/pgrep -ix 'Path of Exile 2' >/dev/null; then
+    echo "Quit the running game before starting the controller version." >&2
+    exit 1
+fi
+tools/verify-client
+lib="$PWD/.build/PoE2Gamepad.dylib"
+[ -f "$lib" ] || { echo "Run make first." >&2; exit 1; }
+/usr/bin/codesign --verify "$lib"
+cd "$HOME/Library/Application Support/Path of Exile 2"
+DYLD_INSERT_LIBRARIES="$lib" exec "$PWD/Path of Exile 2.app/Contents/MacOS/Path of Exile 2"

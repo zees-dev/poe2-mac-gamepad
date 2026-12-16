@@ -1,0 +1,6 @@
+.build/
+.DS_Store
+/dist/
+/docs/outreach.md
+/docs/reddit-draft.md
+/docs/specs/

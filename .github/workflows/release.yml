@@ -1,0 +1,226 @@
+name: Release
+run-name: Release ${{ inputs.tag || 'next patch' }} from main
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version (vX.Y.Z). Leave blank for the next patch, initially v0.1.0
+        type: string
+      notes:
+        description: Player-facing highlights in Markdown. GitHub adds the change log.
+        type: string
+      expected_sha:
+        description: Optional full main SHA reviewed by the release agent
+        type: string
+
+permissions: {}
+concurrency:
+  group: mac-release
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      zip: ${{ steps.package.outputs.zip }}
+      digest: ${{ steps.package.outputs.digest }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Check the requested revision
+        env:
+          EXPECTED: ${{ inputs.expected_sha }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test -z "$EXPECTED" || test "$EXPECTED" = "$GITHUB_SHA"
+          test "$(uname -m)" = arm64
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.tag }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git tag -l > "$RUNNER_TEMP/tags"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' >> "$RUNNER_TEMP/tags"
+          if git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "This commit already has a release tag." >&2
+            exit 1
+          fi
+          tag=$(tools/release-tag "$REQUESTED" < "$RUNNER_TEMP/tags")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Test, package and check the extracted app
+        id: package
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          make -j4 check
+          make package
+          cd dist
+          set -- PoE2-Gamepad-"$RELEASE_TAG"-macOS-arm64-*.zip
+          test "$#" = 1 && test -s "$1" || exit 1
+          shasum -a 256 "$1" > SHA256SUMS
+          printf 'zip=%s\ndigest=%s\n' "$1" "$(cut -d ' ' -f1 SHA256SUMS)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: mac-${{ github.run_attempt }}
+          path: |
+            dist/${{ steps.package.outputs.zip }}
+            dist/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  compare:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      ZIP: ${{ needs.build.outputs.zip }}
+      SHA256: ${{ needs.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+      - name: Rebuild independently and compare every file inside the app
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf '%s  %s\n' "$SHA256" "$ZIP" | shasum -a 256 -c -
+          ditto -x -k "$ZIP" extracted
+          RELEASE_TAG="$TAG" make -j4 package
+          diff -rq "dist/PoE 2 Gamepad.app" "extracted/PoE 2 Gamepad.app"
+
+  publish:
+    needs: [build, compare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      ZIP: ${{ needs.build.outputs.zip }}
+      SHA256: ${{ needs.build.outputs.digest }}
+      ATTEST: ${{ !github.event.repository.private || vars.PRIVATE_ATTESTATIONS == 'true' }}
+    outputs:
+      attested: ${{ steps.release.outputs.attested }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+      - name: Match the build before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          printf '%s  %s\n' "$SHA256" "$ZIP" | cmp - SHA256SUMS
+          sha256sum -c SHA256SUMS
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo" --jq .private)" = "$PRIVATE"
+          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Sign build provenance
+        if: env.ATTEST == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ env.ZIP }}
+          create-storage-record: false
+      - name: Reserve a new tag and publish with generated notes
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HIGHLIGHTS: ${{ inputs.notes }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo" --jq .private)" = "$PRIVATE"
+          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          build=${ZIP##*-}
+          proof="This private release has no GitHub attestation."
+          if [[ "$ATTEST" == true ]]; then proof="GitHub build provenance is available."; fi
+          cat > notes.md <<EOF
+          > Unofficial third-party extension. GGG has not approved it. Use may violate the terms and risk account termination. Use at your own risk.
+
+          ## Highlights
+
+          ${HIGHLIGHTS:-See the GitHub change log below.}
+
+          ## Compatibility
+
+          Apple Silicon • macOS 13+ launcher • standalone PoE 2 build ${build%.zip} only.
+          The app is ad hoc signed and has not been notarized by Apple.
+
+          ## Download and verify
+
+          Download **$ZIP** and **SHA256SUMS** from Assets. The workflow compared every file in the app with an independent rebuild of the same commit before publication. $proof
+          [Verification instructions]($base/blob/$GITHUB_SHA/docs/releases.md#verify-a-download) · [Source at $GITHUB_SHA]($base/tree/$GITHUB_SHA) · [Build and verification]($base/actions/runs/$GITHUB_RUN_ID)
+
+          EOF
+          gh api -X POST "$repo/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
+          gh release create "$TAG" "$ZIP" SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --target "$GITHUB_SHA" --title "PoE 2 Gamepad $TAG" \
+            --notes-file notes.md --generate-notes
+          echo "attested=$ATTEST" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Verify published assets
+    needs: [build, publish]
+    runs-on: macos-26
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      ZIP: ${{ needs.build.outputs.zip }}
+      SHA256: ${{ needs.build.outputs.digest }}
+    steps:
+      - name: Download fresh copies and check source, checksum, signature and version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ZIP" --pattern SHA256SUMS
+          printf '%s  %s\n' "$SHA256" "$ZIP" | cmp - SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+          ditto -x -k "$ZIP" extracted
+          app="extracted/PoE 2 Gamepad.app"
+          codesign --verify --strict --deep "$app"
+          codesign --verify --strict "$app/Contents/Frameworks/PoE2Gamepad.dylib"
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            test "$(plutil -extract "$key" raw "$app/Contents/Info.plist")" = "${TAG#v}"
+          done
+      - name: Verify the signer and exact source commit
+        if: needs.publish.outputs.attested == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify "$ZIP" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+      - name: Record verified download
+        run: |
+          echo "Verified [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG) at $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA-256 of $ZIP is $SHA256" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,35 @@
+#!/bin/bash
+# Usage: tools/release-tag [vX.Y.Z] < existing-tags
+# Stdin lists every repository tag and release tag already taken. Prints the
+# requested tag, or the next patch after the highest stable vX.Y.Z (v0.1.0 if
+# none). Components are 0-9999 without leading zeroes so the value fits
+# CFBundleShortVersionString and CFBundleVersion. Untrusted text reaches
+# arithmetic only after it matches the pattern.
+set -eu
+export LC_ALL=C
+n='(0|[1-9][0-9]{0,3})'
+stable="^v$n\\.$n\\.$n\$"
+die() { echo "release-tag: $*" >&2; exit 1; }
+[ $# -le 1 ] || die "expected at most one tag"
+key() { echo $(( BASH_REMATCH[1] * 100000000 + BASH_REMATCH[2] * 10000 + BASH_REMATCH[3] )); }
+
+high=0 latest='' taken=''
+while IFS= read -r line || [ -n "$line" ]; do
+    [[ $line =~ $stable ]] || continue
+    k=$(key)
+    if [ -z "$latest" ] || [ "$k" -gt "$high" ]; then high=$k latest=$line; fi
+    [ "$line" != "${1:-}" ] || taken=1
+done
+
+if [ -n "${1:-}" ]; then
+    [[ $1 =~ $stable ]] || die "invalid tag (want vMAJOR.MINOR.PATCH, 0-9999, no leading zeroes)"
+    [ -z "$taken" ] || die "$1 already exists"
+    [ "$(key)" -gt "$high" ] || die "$1 is not higher than ${latest:-v0.0.0}"
+    echo "$1"
+elif [ -z "$latest" ]; then
+    echo v0.1.0
+else
+    [[ $latest =~ $stable ]]
+    [ "${BASH_REMATCH[3]}" -lt 9999 ] || die "patch overflow after $latest; pass a tag"
+    echo "v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$(( BASH_REMATCH[3] + 1 ))"
+fi

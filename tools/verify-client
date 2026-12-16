@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+app="$HOME/Library/Application Support/Path of Exile 2/Path of Exile 2.app"
+exe="$app/Contents/MacOS/Path of Exile 2"
+[ -f "$exe" ] || { echo "Standalone Path of Exile 2 is missing." >&2; exit 1; }
+expected=$(awk '/^#define POE_SHA256 / {gsub(/"/,"",$3); print $3}' src/Build.h)
+actual=$(/usr/bin/shasum -a 256 "$exe" | /usr/bin/cut -d' ' -f1)
+build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")
+if [ "$actual" != "$expected" ] || [ -z "$actual" ]; then
+    echo "Unsupported standalone build $build ($actual). Verify the controller interface before updating." >&2
+    exit 1
+fi
+/usr/bin/codesign --verify --strict -R='identifier "com.GGG.PathOfExile2" and anchor apple generic and certificate leaf[subject.OU] = "TJ6HQ3CPF2"' "$app"
+echo "Verified standalone build $build ($actual)"

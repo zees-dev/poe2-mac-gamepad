@@ -2,75 +2,64 @@
   <img src="docs/assets/gamepad.png" alt="PoE 2 Gamepad" width="152" height="152">
 </p>
 <h1 align="center">PoE 2 Gamepad</h1>
-<p align="center"><strong>Play the standalone Mac client with a controller.</strong><br>
-Apple Silicon · Path of Exile 2 build 334252 · One active gamepad</p>
+<p align="center"><strong>Interim controller support for the Path of Exile 2 Mac client</strong><br>
+Apple Silicon · macOS 13+ · Standalone client</p>
 
 > [!WARNING]
 > **Unofficial third-party extension.** Grinding Gear Games (GGG) has not approved this extension. It loads code inside the game and may violate the [Terms of Use](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy). [GGG warns of immediate account termination](https://www.pathofexile.com/developer/docs) for executables that interact with the game or its files. Use at your own risk.
 
-PoE 2 Gamepad opens the standalone Mac game you already have and adds controller support for that session. You can use the game’s own menus, skill bar and button prompts. **The add-on never patches or replaces your installed game files.**
+The standalone Mac version of Path of Exile 2 already contains controller menus, button prompts, a controller skill bar and the code that handles them. The missing piece is the connection to your controller. Even when macOS detects it, **Options → Input** only offers **Click to Move** and **WASD**.
 
-<p align="center"><a href="https://github.com/zees-dev/poe2-mac-gamepad/releases/latest"><strong>Latest release</strong></a> · <a href="docs/releases.md#verify-a-download">Verify the download</a> · <a href="#in-the-game">Watch the demos</a> · <a href="#how-it-works">How it works</a></p>
+PoE 2 Gamepad supplies that connection for one play session at a time. It reads your controller through macOS and passes your inputs to the game’s own code. The add-on runs in memory until you quit. **Your installed game files stay untouched.**
+
+<p align="center"><a href="https://github.com/zees-dev/poe2-mac-gamepad/releases/latest"><strong>Latest release</strong></a> · <a href="#getting-started">Setup</a> · <a href="#how-it-works">How it works</a> · <a href="#in-the-game">Watch the demos</a> · <a href="#controllers">Controllers</a></p>
 
 ## Getting started
 
-The launcher requires macOS 13+ on Apple Silicon. The standalone game must already be installed and able to run. Steam and other game builds are unsupported.
+Install the standalone Mac game first. Each release supports a specific game version. The Steam version is unsupported.
 
-1. Review the warning and [verify the ZIP](docs/releases.md#verify-a-download) before opening it. Current builds are ad hoc signed. macOS may block a downloaded copy because the app has no Developer ID signature or Apple notarization.
-2. Quit the game, unzip the download and open **PoE 2 Gamepad.app**. The default location is `~/Library/Application Support/Path of Exile 2/Path of Exile 2.app`. For a custom install use **Choose…** or enter the full path to the app or its folder. The copy in Applications may be the official launcher. PoE 2 Gamepad calls it the “bootstrapper”.
-3. Click **Play** with or without a controller. The launcher remembers the location after a successful start. Leave **Open the game directly next time** checked for one-click startup. Hold **Option** while opening the launcher to return to setup.
-4. Connect a controller, then select **Options → Input → Controller**. With **Auto Input Method Detection** on, press Menu or move a stick deliberately. Keep the prompt style on Auto.
+1. Quit the game, unzip the [latest release](https://github.com/zees-dev/poe2-mac-gamepad/releases/latest) and open **PoE 2 Gamepad.app**. macOS may block the app because it lacks Developer ID signing and Apple notarization.
+2. The launcher looks in `~/Library/Application Support/Path of Exile 2/`. For a custom installation, click **Choose…** or enter the path to the game or its folder.
+3. Click **Play**. You can connect a controller before or after launch.
+4. In the game, select **Options → Input → Controller**. Leave the button prompts on **Auto**.
 
-<p align="center"><img src="docs/assets/screenshots/launcher.png" alt="The native launcher finds the supported client and enables Play with no controller connected" width="640"></p>
+<p align="center"><img src="docs/assets/screenshots/launcher.png" alt="The launcher shows the game location, a Ready to play status and an enabled Play button with no controller connected" width="640"></p>
 
-**Prefer keyboard input?** Choosing Click to Move or WASD explicitly blocks pad actions until you select Controller or restart, even if you plug in later. Cancelling an edit can restore the earlier keyboard layout while leaving the lock in place. Open the regular game app to play without this extension.
+The launcher remembers your game location after a successful start. Leave **Open the game directly next time** checked to skip setup. Hold **Option** while opening the launcher to change settings.
 
 ## How it works
 
 ### One game, two ways to open it
 
-Open **Path of Exile 2** as usual to play without the add-on. Open **PoE 2 Gamepad** to play with a controller. Both start the same game on your Mac.
+Open **Path of Exile 2** to play as usual. Open **PoE 2 Gamepad** to play the same game with the controller add-on loaded for that session.
 
-![Opening Path of Exile 2 starts the game alone. Opening PoE 2 Gamepad loads the controller add-on inside the same game for that session. Neither choice patches the installed game.](docs/assets/architecture/launch.svg)
+![Opening Path of Exile 2 starts the game alone. Opening PoE 2 Gamepad loads the controller add-on inside the same game for that session. Your installed game files stay unchanged.](docs/assets/architecture/launch.svg)
 
-PoE 2 Gamepad checks your game version, then asks macOS to load a small controller add-on **inside the game as it starts**. The Gamepad launcher closes right away. The add-on stops when you quit the game. There’s no extra driver or background service to install.
+### Who does what while you play
 
-### What changes while you play?
+The **add-on** reads your buttons and sticks and switches on the controller layout. **Path of Exile 2** decides what every action does and draws its own menus, skill bar and prompts.
 
-The **add-on** makes **Controller** available under **Options → Input** and passes your button presses and stick movements to the game. **Path of Exile 2** decides what each action does and shows its own menus, skill bar and button prompts.
+![PoE 2 Gamepad passes controller input to Path of Exile 2. The game works without the add-on. Updating one app leaves the other app’s files untouched, and a new game version may need a newer add-on.](docs/assets/architecture/input.svg)
 
-![PoE 2 Gamepad passes controller input to Path of Exile 2. The game works without the add-on. The two apps update separately, though the add-on must support your game version.](docs/assets/architecture/input.svg)
+### What happens when the game starts
 
-For example, hold **Options** on a DualShock 4 or **View** on an Xbox controller. Point the right stick at **Inventory**, then release the button to open it. You can [watch this in the game](#in-the-game).
+[The launcher](launcher/Game.m) checks the game’s signature and version, then starts its original executable directly through macOS (`NSTask`). It sets `DYLD_INSERT_LIBRARIES` for that launch only. This tells macOS to load `Contents/Frameworks/PoE2Gamepad.dylib` from the launcher into the game. The launcher then quits. It never asks for your login or installs a background service.
 
-**What gets saved?** The launcher remembers your game location and startup choice. The game can still save progress, settings and button assignments as usual. To play without the add-on next time, just open Path of Exile 2 directly.
-
-### Can I update them separately?
-
-Yes. **Updating one app leaves the other app’s files alone.**
-
-- **Updating the game?** Use the official launcher as usual. If the new version isn’t supported yet, PoE 2 Gamepad won’t start it. You can still play through the official launcher while you wait for a compatible add-on.
-- **Updating or removing the add-on?** Quit the game, then replace or remove **PoE 2 Gamepad.app**. Your game stays installed and ready to play. There’s no patch to undo.
-
-### How the library loads
-
-The standalone Mac game already contains the controller menus, skill bar, button symbols and code that handles controller actions. In build 334252, the game doesn’t pick up a controller from macOS. **Options → Input** normally offers only **Click to Move** and **WASD**.
-
-When you click **Play**, [the launcher](launcher/Game.m) checks the game’s signature, version and file hash. It starts the original executable directly through macOS (`NSTask`), with the game’s installation folder as the working directory. It removes inherited `DYLD_*` settings and sets `DYLD_INSERT_LIBRARIES` for this launch only. That tells macOS to load `Contents/Frameworks/PoE2Gamepad.dylib` from the Gamepad app into the game at startup. The launcher never asks for your game login. The library runs with the game’s access, so review the source and verify the download before using it.
-
-**From a source checkout**, run `make && ./play` for the default installation. The app doesn’t run a shell command. The [`play` script](play) uses the local build of the same library and ends with this command after its checks.
+The packaged app uses no shell. For the default installation, developers can run `make && ./play` from the project root. The [play script](play) sets `$lib` to the library you built, changes to the game’s installation folder and ends with this command.
 
 ```sh
 DYLD_INSERT_LIBRARIES="$lib" exec "$PWD/Path of Exile 2.app/Contents/MacOS/Path of Exile 2"
 ```
 
-Here `$lib` is the full path to `.build/PoE2Gamepad.dylib` in the checkout, and `$PWD` is the game’s installation folder.
+Each frame, [the library](src/Bridge.m) reads your controller through [Apple’s Game Controller framework](src/Pad.m). It [translates the input](src/Client.c) into the format the game expects and [supplies it to the game’s inactive controller interface](src/Backend.c). It also [adds Controller to the input menu and enables the controller layout](src/Settings.c). The game handles the actions without simulated keystrokes.
 
-While the game runs, [the add-on](src/Bridge.m) changes how it checks for controller input in memory. It reads [Apple’s GameController input](src/Pad.m), [translates it](src/Client.c) and [passes it to the game](src/Backend.c). It also [enables the Controller choice and in-game layout](src/Settings.c). The game handles the rest, without simulated keystrokes. A new game build may change how these parts fit together, so changing the expected hash alone is unsafe.
+### Updates and removal
+
+Update the game through the official launcher as usual. If the add-on doesn’t support the new version yet, you can still play through the official launcher. To update or remove the add-on, quit the game and replace or delete **PoE 2 Gamepad.app**. The game saves progress, settings and button assignments as usual.
 
 ## In the game
 
-These are captures of the **real standalone Mac client**, signed in with a new-league character in the Ardura Caravan. The demo driver fed simulated Apple Xbox and DualShock 4 profiles through a private test build. It is excluded from the release. The full game view is preserved, with identifying text masked. The videos are silent. Select a screenshot to open its clip.
+These silent clips show the standalone Mac game with simulated Xbox and DualShock 4 input. Identifying text is masked. Select a screenshot to watch the clip.
 
 | DualShock 4 · Hold Options | Xbox · Hold View |
 | --- | --- |
@@ -100,38 +89,35 @@ Compare the shoulder buttons at the top and the action legend at the bottom. The
 ![Game menu over the live controller HUD](docs/assets/screenshots/ds4-pause.jpg)
 </details>
 
-## Controller coverage
+## Controllers
 
-The active Apple profile determines what the game receives. Hardware tests used a GameSir Tarantula Pro. A writable profile copy allowed each button and axis to be checked separately from physical button presses.
+We tested one physical controller in several modes and simulated additional controller profiles.
 
-| Profile | Game prompts | Evidence |
-| --- | --- | --- |
-| DualShock 4 over Bluetooth | PlayStation | Physical Menu and D-pad navigation. Profile copies and simulation covered all 16 controls, sticks and triggers. Touchpad click shares View. |
-| Xbox / XInput | Xbox | Simulated Xbox profile, 16 controls and both sticks. Physical Xbox hardware remains unverified. |
-| DualSense | PlayStation | Simulated profile and prompt change. |
-| Switch Pro over Bluetooth or USB | Xbox layout | Connected profiles and copies, 16 controls and both sticks. Digital triggers. |
-| Generic Bluetooth HID | Xbox layout | Connected profile exposed 15 controls, with digital triggers and no View. |
+| Apple controller profile | Prompts the game shows |
+| --- | --- |
+| DualShock 4 | PlayStation |
+| DualSense | PlayStation |
+| Xbox | Xbox |
+| Switch Pro | Xbox layout |
+| Generic Bluetooth | Xbox layout |
 
-**GameSir tip.** For Bluetooth DS4 mode, hold Home and the right face button (B on the Xbox layout) for two seconds, then pair in macOS. Use one connection at a time. The same controller can appear twice over USB and Bluetooth.
+**Can a second player join?** The game may show **Connect as P2**. The current add-on sends input from one controller at a time, so switching pads transfers control of the same player. Local co-op isn’t supported yet.
 
 ### Known limits
 
-- Connecting after launch works. Losing the active pad during play returned the test client to login. Switch to keyboard input before disconnecting.
-- Some already-open prompts can keep the previous art until the screen is rebuilt. A layout change can also reset menu focus. Very short presses between frames can be missed.
-- Tests covered movement in town, both stick clicks, menu navigation and skill inspection. Combat, multiplayer and physical Xbox hardware have not been validated. The library does not provide vibration even where the game displays those settings.
-- A development build crashed in the pause menu before the overlay lifetime fix. Repeated checks passed after the fix. Two earlier extended test sessions crashed on exit after visiting Credits. The cause of those exits remains unresolved.
+- Disconnecting the active controller during play can return you to login. Switch to keyboard input first. To resume, select **Controller** again or restart the game.
+- Open menus can retain the previous button prompts until refreshed. Very short presses can be missed. Vibration is unavailable.
+- Combat and physical Xbox hardware remain untested. Two test sessions crashed on exit after visiting Credits. The cause is unknown.
 
 ## Build from source
 
-Use an Apple Silicon Mac with Xcode. From the project root run
+With Xcode installed, run these commands from the project root.
 
 ```sh
 make -j4 check
 make package
 ```
 
-The app and ZIP are in `dist/`. The tests cover Apple snapshots, focus, hotplug, mapping, provider callbacks, HUD transitions, launcher validation, setup and release tags. Checks requiring a local game installation are skipped when it is absent. `make monitor` samples a controller for 30 seconds. Developers can run `./play` after `make` for the default installation.
-
-[Release and verification guide](docs/releases.md) · [Release workflow](.github/workflows/release.yml) · [Repository release skill](.agents/skills/poe2-release/SKILL.md)
+The app and ZIP are in `dist/`. [Release guide](docs/releases.md) · [Workflow](.github/workflows/release.yml) · [Release skill](.agents/skills/poe2-release/SKILL.md)
 
 Path of Exile 2 and the game visuals in these captures belong to their respective rights holders. No game client, asset archive or game artwork is bundled in the launcher.

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 444" width="960" height="444" role="img" aria-labelledby="title desc">
   <title id="title">Two ways to start the same game</title>
-  <desc id="desc">Open Path of Exile 2 to play as usual. Open PoE 2 Gamepad to load a controller add-on inside the game until you quit. The installed game files stay unchanged.</desc>
+  <desc id="desc">Open Path of Exile 2 to play as usual. The native Mac launcher opens the same game with a bundled Rust controller library until you quit. The installed game files stay unchanged.</desc>
   <defs>
     <linearGradient id="bg" x2="0" y2="1">
       <stop stop-color="#27222a"/><stop offset="1" stop-color="#141419"/>

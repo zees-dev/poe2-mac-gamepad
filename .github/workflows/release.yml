@@ -64,6 +64,8 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
+          rustc --version --verbose
+          cargo --version
           make -j4 check
           make package
           cd dist
@@ -106,6 +108,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           printf '%s  %s\n' "$SHA256" "$ZIP" | shasum -a 256 -c -
           ditto -x -k "$ZIP" extracted
+          rustc --version --verbose
+          cargo --version
           RELEASE_TAG="$TAG" make -j4 package
           diff -rq "dist/PoE 2 Gamepad.app" "extracted/PoE 2 Gamepad.app"
 

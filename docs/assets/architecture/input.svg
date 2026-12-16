@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 506" width="960" height="506" role="img" aria-labelledby="title desc">
   <title id="title">The optional controller add-on and the official game</title>
-  <desc id="desc">PoE 2 Gamepad runs inside the game for one session and passes controller input to Path of Exile 2. The game handles actions and draws its own menus. It works without the add-on. Updating one app leaves the other’s files untouched. A new game version may need a newer add-on.</desc>
+  <desc id="desc">For one session, the Mac adapter reads the controller and the Rust core passes input to Path of Exile 2. The game handles actions and draws its own menus. It works without the add-on. Updating one app leaves the other’s files untouched. A new game version may need a newer add-on.</desc>
   <defs>
     <linearGradient id="bg" x2="0" y2="1">
       <stop stop-color="#27222a"/><stop offset="1" stop-color="#141419"/>
@@ -45,8 +45,8 @@
       <text x="225" y="237">PoE 2 Gamepad</text>
       <text x="735" y="237">Path of Exile 2</text>
     </g>
-    <text x="225" y="277">Reads buttons and sticks.</text>
-    <text x="225" y="307">Enables the controller layout.</text>
+    <text x="225" y="277">macOS reads your input.</text>
+    <text x="225" y="307">Rust connects it to the game.</text>
     <text x="735" y="277">Handles your actions.</text>
     <text x="735" y="307">Draws the menus and prompts.</text>
     <text x="225" y="348" fill="#9ee7d7" font-weight="bold" font-size="21">Runs until you quit the game</text>

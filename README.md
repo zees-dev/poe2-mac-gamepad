@@ -45,13 +45,13 @@ The **add-on** reads your buttons and sticks and switches on the controller layo
 
 [The launcher](launcher/Game.m) checks the game’s signature and version, then starts its original executable directly through macOS (`NSTask`). It sets `DYLD_INSERT_LIBRARIES` for that launch only. This tells macOS to load `Contents/Frameworks/PoE2Gamepad.dylib` from the launcher into the game. The launcher then quits. It never asks for your login or installs a background service.
 
-The packaged app uses no shell. For the default installation, developers can run `make && ./play` from the project root. The [play script](play) sets `$lib` to the library you built, changes to the game’s installation folder and ends with this command.
+The packaged app uses no shell. For the default installation, developers can run `make && ./play` from the project root. The [play script](play) sets `$lib` to the library you built and `$exe` to the verified game executable. It changes to the game’s installation folder and runs this command.
 
 ```sh
-DYLD_INSERT_LIBRARIES="$lib" exec "$PWD/Path of Exile 2.app/Contents/MacOS/Path of Exile 2"
+DYLD_INSERT_LIBRARIES="$lib" exec "$exe"
 ```
 
-Each frame, [the library](src/Bridge.m) reads your controller through [Apple’s Game Controller framework](src/Pad.m). It [translates the input](src/Client.c) into the format the game expects and [supplies it to the game’s inactive controller interface](src/Backend.c). It also [adds Controller to the input menu and enables the controller layout](src/Settings.c). The game handles the actions without simulated keystrokes.
+The library combines two parts. A small Objective-C adapter [reads your controller](src/Pad.m) through Apple’s Game Controller framework and [calls Rust each frame](src/Bridge.m). The Rust core [tracks the active pad](src/pad.rs), [passes input and button symbols to the game](src/provider.rs) and [enables the controller menu and layout](src/settings.rs). The game handles the actions without simulated keystrokes.
 
 ### Updates and removal
 
@@ -111,13 +111,15 @@ We tested one physical controller in several modes and simulated additional cont
 
 ## Build from source
 
-With Xcode installed, run these commands from the project root.
+Use an Apple Silicon Mac with Xcode and stable Rust (tested with 1.91.1). The app uses the Rust standard library and Apple frameworks. No third-party crates are required.
 
 ```sh
 make -j4 check
 make package
 ```
 
-The app and ZIP are in `dist/`. [Release guide](docs/releases.md) · [Workflow](.github/workflows/release.yml) · [Release skill](.agents/skills/poe2-release/SKILL.md)
+The app and ZIP are in `dist/`. After a game update, run `make patch-check` to check your installation without starting the game. See [patch maintenance](docs/patches.md) for what this verifies.
+
+[Release guide](docs/releases.md) · [Workflow](.github/workflows/release.yml) · [Release skill](.agents/skills/poe2-release/SKILL.md)
 
 Path of Exile 2 and the game visuals in these captures belong to their respective rights holders. No game client, asset archive or game artwork is bundled in the launcher.

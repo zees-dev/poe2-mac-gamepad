@@ -1,25 +1,16 @@
+// Apple adapter for pad.rs: controller ownership, notifications, raw reads.
 #import "Pad.h"
 
 #import <Foundation/Foundation.h>
 #import <GameController/GameController.h>
-#include <math.h>
 
 #if !__has_feature(objc_arc)
 #error "Pad.m requires ARC (-fobjc-arc)"
 #endif
 
-// A latched control is released once each of its axes is within this band.
-static const float kReleasedBand = 0.2f;
-
-static NSMutableArray<GCController *> *gPads; // connection order; [0] is active
+static NSMutableArray<GCController *> *gRetained; // every pad pad.rs lists
 static NSNotificationCenter *gCenter;
 static NSArray *gObservers;
-
-// Latches: set gArm when input resumes after a gap; the next focused poll then
-// holds every pressed control neutral until it is seen released.
-static bool gArm;
-static uint32_t gHeldButtons;
-static bool gHeldLeftStick, gHeldRightStick, gHeldLeftTrigger, gHeldRightTrigger;
 
 #ifdef PAD_TESTING
 static NSNotificationCenter *gTestCenter;
@@ -45,32 +36,16 @@ static NSArray *SourceExisting(void) {
     return GCController.controllers;
 }
 
-static void AddPad(id object) {
-    if (![object isKindOfClass:GCController.class]) return;
-    GCController *pad = object;
-    if (!pad.extendedGamepad || [gPads indexOfObjectIdenticalTo:pad] != NSNotFound) return;
-    if (gPads.count == 0) gArm = true;
-    [gPads addObject:pad];
+static void Connected(id object) {
+    if (![object isKindOfClass:GCController.class] || !((GCController *)object).extendedGamepad) return;
+    if (PadAdopt((__bridge const void *)object)) [gRetained addObject:object];
 }
 
-static void CurrentPad(id object) {
-    NSUInteger index = [gPads indexOfObjectIdenticalTo:object];
-    if (index == NSNotFound || !index) return;
-    [gPads removeObjectAtIndex:index];
-    [gPads insertObject:object atIndex:0];
-    // Held controls belong to the previous pad. Keep any pending focus guard.
-    gHeldButtons = 0;
-    gHeldLeftStick = gHeldRightStick = gHeldLeftTrigger = gHeldRightTrigger = false;
+static void Disconnected(id object) {
+    if (PadForget((__bridge const void *)object)) [gRetained removeObjectIdenticalTo:object];
 }
 
-static void RemovePad(id object) {
-    NSUInteger index = [gPads indexOfObjectIdenticalTo:object];
-    if (index == NSNotFound) return;
-    if (index == 0) gArm = true;
-    [gPads removeObjectAtIndex:index];
-}
-
-static PadFamily FamilyOf(GCExtendedGamepad *g) {
+static uint32_t FamilyOf(GCExtendedGamepad *g) {
     if ([g isKindOfClass:GCDualSenseGamepad.class]) return PadFamilyDualSense;
     if ([g isKindOfClass:GCDualShockGamepad.class]) return PadFamilyDualShock4;
     if ([g isKindOfClass:GCXboxGamepad.class]) return PadFamilyXbox;
@@ -91,95 +66,57 @@ static PadState Sample(GCExtendedGamepad *g) {
     GCControllerButtonInput *touchpad = nil;
     if (s.family == PadFamilyDualSense) touchpad = ((GCDualSenseGamepad *)g).touchpadButton;
     if (s.family == PadFamilyDualShock4) touchpad = ((GCDualShockGamepad *)g).touchpadButton;
-    const struct {
-        __unsafe_unretained GCControllerButtonInput *input; // nil when absent
-        uint32_t bit;
-    } map[] = {
-        {g.buttonA, PadButtonA},
-        {g.buttonB, PadButtonB},
-        {g.buttonX, PadButtonX},
-        {g.buttonY, PadButtonY},
-        {g.dpad.up, PadButtonDpadUp},
-        {g.dpad.down, PadButtonDpadDown},
-        {g.dpad.left, PadButtonDpadLeft},
-        {g.dpad.right, PadButtonDpadRight},
-        {g.leftShoulder, PadButtonLeftShoulder},
-        {g.rightShoulder, PadButtonRightShoulder},
-        {g.leftThumbstickButton, PadButtonLeftStick},
-        {g.rightThumbstickButton, PadButtonRightStick},
-        {g.buttonMenu, PadButtonMenu},
-        {g.buttonOptions, PadButtonOptions},
-        {touchpad, PadButtonTouchpad},
-        {g.leftTrigger, PadButtonLeftTrigger},
-        {g.rightTrigger, PadButtonRightTrigger},
+    // Bit order consumed by BUTTONS in patch.rs. Missing controls are nil.
+    __unsafe_unretained GCControllerButtonInput *const inputs[] = {
+        g.buttonA, g.buttonB, g.buttonX, g.buttonY,
+        g.dpad.up, g.dpad.down, g.dpad.left, g.dpad.right,
+        g.leftShoulder, g.rightShoulder, g.leftThumbstickButton, g.rightThumbstickButton,
+        g.buttonMenu, g.buttonOptions, touchpad, g.leftTrigger, g.rightTrigger,
     };
-    for (size_t i = 0; i < sizeof map / sizeof map[0]; i++)
-        if (map[i].input.isPressed) s.buttons |= map[i].bit;
+    for (uint32_t i = 0; i < sizeof inputs / sizeof inputs[0]; i++)
+        if (inputs[i].isPressed) s.buttons |= 1u << i;
     return s;
 }
 
-static bool Released(float x, float y) {
-    return fabsf(x) <= kReleasedBand && fabsf(y) <= kReleasedBand;
+bool PadRead(const void *controller, PadState *out) {
+    GCExtendedGamepad *g = ((__bridge GCController *)controller).extendedGamepad;
+    if (!g) return false;
+    *out = Sample(g);
+    return true;
 }
 
 void PadStart(void) {
     if (gObservers) return;
-    gPads = [NSMutableArray array];
+    gRetained = [NSMutableArray array];
     gCenter = SourceCenter();
     // GameController posts these on the main thread; run the blocks inline.
     gObservers = @[
         [gCenter addObserverForName:GCControllerDidConnectNotification
                              object:nil
                               queue:nil
-                         usingBlock:^(NSNotification *note) { AddPad(note.object); }],
+                         usingBlock:^(NSNotification *note) { Connected(note.object); }],
         [gCenter addObserverForName:GCControllerDidBecomeCurrentNotification
                              object:nil
                               queue:nil
-                         usingBlock:^(NSNotification *note) { CurrentPad(note.object); }],
+                         usingBlock:^(NSNotification *note) {
+                             PadPromote((__bridge const void *)note.object);
+                         }],
         [gCenter addObserverForName:GCControllerDidDisconnectNotification
                              object:nil
                               queue:nil
-                         usingBlock:^(NSNotification *note) { RemovePad(note.object); }],
+                         usingBlock:^(NSNotification *note) { Disconnected(note.object); }],
     ];
-    for (id pad in SourceExisting()) AddPad(pad);
-    if (gCenter == NSNotificationCenter.defaultCenter) CurrentPad(GCController.current);
+    for (id pad in SourceExisting()) Connected(pad);
+    if (gCenter == NSNotificationCenter.defaultCenter)
+        PadPromote((__bridge const void *)GCController.current);
 }
 
 void PadStop(void) {
     for (id observer in gObservers) [gCenter removeObserver:observer];
     gObservers = nil;
     gCenter = nil;
-    gPads = nil;
-    gArm = false;
-}
-
-PadState PadPoll(bool focused) {
-    PadState s = {0};
-    GCExtendedGamepad *g = gPads.firstObject.extendedGamepad;
-    if (!g) return s;
-    if (!focused) {
-        gArm = true;
-        s.connected = true;
-        s.family = FamilyOf(g);
-        return s;
-    }
-    s = Sample(g);
-    if (gArm) {
-        gArm = false;
-        gHeldButtons = UINT32_MAX;
-        gHeldLeftStick = gHeldRightStick = gHeldLeftTrigger = gHeldRightTrigger = true;
-    }
-    gHeldButtons &= s.buttons;
-    s.buttons &= ~gHeldButtons;
-    gHeldLeftStick = gHeldLeftStick && !Released(s.lx, s.ly);
-    gHeldRightStick = gHeldRightStick && !Released(s.rx, s.ry);
-    gHeldLeftTrigger = gHeldLeftTrigger && !Released(s.lt, 0);
-    gHeldRightTrigger = gHeldRightTrigger && !Released(s.rt, 0);
-    if (gHeldLeftStick) s.lx = s.ly = 0;
-    if (gHeldRightStick) s.rx = s.ry = 0;
-    if (gHeldLeftTrigger) s.lt = 0;
-    if (gHeldRightTrigger) s.rt = 0;
-    return s;
+    PadReset(); // before the release below
+    gRetained = nil;
 }
 
 #ifdef PAD_TESTING

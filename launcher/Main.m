@@ -1,7 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <GameController/GameController.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#import "Build.h"
+#import "Patch.h"
 #import "Game.h"
 
 static NSString *const Title = @"PoE 2 Gamepad";
@@ -833,7 +833,7 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
 
 - (void)appsChanged:(NSNotification *)note {
     NSRunningApplication *app = note.userInfo[NSWorkspaceApplicationKey];
-    if ([app.bundleIdentifier isEqual:@"com.GGG.PathOfExile2"]) [self refreshStatus];
+    if ([app.bundleIdentifier isEqual:@POE_BUNDLE]) [self refreshStatus];
 }
 
 - (void)status:(NSString *)text icon:(NSString *)name color:(NSColor *)color {

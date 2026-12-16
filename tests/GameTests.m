@@ -54,21 +54,21 @@ static void TestPaths(void) {
 
 static void TestBadPaths(void) {
     CHECK(Says(PGCheckLaunch(PGDefaultGamePath()), @"Extract a fresh copy"));
-    CHECK(Says(CheckGame(@"Games/Path of Exile 2.app", NULL), @"full path"));
-    CHECK(Says(CheckGame(In(@"missing"), NULL), @"No game found"));
+    CHECK(Says(PGCheckGame(@"Games/Path of Exile 2.app", NULL), @"full path"));
+    CHECK(Says(PGCheckGame(In(@"missing"), NULL), @"No game found"));
     [fm createDirectoryAtPath:In(@"Empty Folder") withIntermediateDirectories:YES attributes:nil error:NULL];
-    CHECK(Says(CheckGame(In(@"Empty Folder"), NULL), @"No game found"));
+    CHECK(Says(PGCheckGame(In(@"Empty Folder"), NULL), @"No game found"));
     [fm createDirectoryAtPath:In(@"File") withIntermediateDirectories:YES attributes:nil error:NULL];
     CHECK([NSData.data writeToFile:In(@"File/Path of Exile 2.app") atomically:NO]);
-    CHECK(Says(CheckGame(In(@"File"), NULL), @"No game found"));
+    CHECK(Says(PGCheckGame(In(@"File"), NULL), @"No game found"));
 
     // Unsigned look-alike with GGG's identifier and executable name.
     NSString *fake = In(@"Fake/Path of Exile 2.app");
     [fm createDirectoryAtPath:[fake stringByAppendingPathComponent:@"Contents/MacOS"] withIntermediateDirectories:YES attributes:nil error:NULL];
-    [@{@"CFBundleIdentifier": @"com.GGG.PathOfExile2", @"CFBundleExecutable": @"Path of Exile 2", @"CFBundleVersion": @POE_BUILD}
+    [@{@"CFBundleIdentifier": @POE_BUNDLE, @"CFBundleExecutable": @"Path of Exile 2", @"CFBundleVersion": @POE_BUILD}
         writeToFile:[fake stringByAppendingPathComponent:@"Contents/Info.plist"] atomically:YES];
     [fm copyItemAtPath:@"/usr/bin/true" toPath:[fake stringByAppendingPathComponent:@"Contents/MacOS/Path of Exile 2"] error:NULL];
-    CHECK(Says(CheckGame(In(@"Fake"), NULL), @"verify the signed game"));
+    CHECK(Says(PGCheckGame(In(@"Fake"), NULL), @"verify the signed game"));
 }
 
 static void TestInstalled(void) {
@@ -77,38 +77,38 @@ static void TestInstalled(void) {
         puts("SKIP: no standalone game at the default path");
         return;
     }
-    CHECK(CheckGame(@"", NULL) == nil);
-    CHECK(CheckGame(installed, NULL) == nil);
-    CHECK(CheckGame(installed.stringByDeletingLastPathComponent.stringByAbbreviatingWithTildeInPath, NULL) == nil);
+    CHECK(PGCheckGame(@"", NULL) == nil);
+    CHECK(PGCheckGame(installed, NULL) == nil);
+    CHECK(PGCheckGame(installed.stringByDeletingLastPathComponent.stringByAbbreviatingWithTildeInPath, NULL) == nil);
 
     NSString *custom = Clone(installed, In(@"My Games/Path of Exile 2.app")), *app = nil;
     CHECK(custom != nil);
-    CHECK(CheckGame([In(@"My Games") stringByAppendingString:@"/"], &app) == nil && [app isEqualToString:custom]);
-    CHECK(CheckGame(custom.stringByAbbreviatingWithTildeInPath, NULL) == nil);
+    CHECK(PGCheckGame([In(@"My Games") stringByAppendingString:@"/"], &app) == nil && [app isEqualToString:custom]);
+    CHECK(PGCheckGame(custom.stringByAbbreviatingWithTildeInPath, NULL) == nil);
     [fm createSymbolicLinkAtPath:In(@"Linked Folder") withDestinationPath:In(@"My Games") error:NULL];
-    CHECK(CheckGame(In(@"Linked Folder"), &app) == nil && [app isEqualToString:custom]);
+    CHECK(PGCheckGame(In(@"Linked Folder"), &app) == nil && [app isEqualToString:custom]);
 
     NSString *plist = [Clone(installed, In(@"Edited/Path of Exile 2.app")) stringByAppendingPathComponent:@"Contents/Info.plist"];
     NSMutableDictionary *info = [NSMutableDictionary dictionaryWithContentsOfFile:plist];
     info[@"CFBundleVersion"] = @"999999";
     CHECK([info writeToFile:plist atomically:YES]);
-    CHECK(Says(CheckGame(In(@"Edited"), NULL), @"verify the signed game"));
+    CHECK(Says(PGCheckGame(In(@"Edited"), NULL), @"verify the signed game"));
 
     NSString *exe = [Clone(installed, In(@"Escape/Path of Exile 2.app")) stringByAppendingPathComponent:@"Contents/MacOS/Path of Exile 2"];
     CHECK([fm removeItemAtPath:exe error:NULL]);
     CHECK([fm createSymbolicLinkAtPath:exe withDestinationPath:[installed stringByAppendingPathComponent:@"Contents/MacOS/Path of Exile 2"] error:NULL]);
-    CHECK(Says(CheckGame(In(@"Escape"), NULL), @"verify the signed game"));
+    CHECK(Says(PGCheckGame(In(@"Escape"), NULL), @"verify the signed game"));
 
     if (![fm fileExistsAtPath:boot]) {
         puts("SKIP: no bootstrapper in /Applications");
         return;
     }
     NSString *build = [NSDictionary dictionaryWithContentsOfFile:[boot stringByAppendingPathComponent:@"Contents/Info.plist"]][@"CFBundleVersion"];
-    NSString *message = CheckGame(@"/Applications", NULL);
+    NSString *message = PGCheckGame(@"/Applications", NULL);
     CHECK(Says(message, @"bootstrapper") && Says(message, @"Use Default"));
     // A genuine GGG build other than the supported one, outside /Applications.
     CHECK(Clone(boot, In(@"Other Build/Path of Exile 2.app")) != nil);
-    message = CheckGame(In(@"Other Build"), NULL);
+    message = PGCheckGame(In(@"Other Build"), NULL);
     CHECK(Says(message, @"Unsupported game build") && Says(message, build) && Says(message, @POE_BUILD));
 }
 
@@ -188,7 +188,7 @@ int main(int argc, const char *argv[]) {
             printf("%s\n%s\n", fm.currentDirectoryPath.fileSystemRepresentation, getenv("DYLD_INSERT_LIBRARIES") ?: "-");
             return 0;
         }
-        if (![fm fileExistsAtPath:@"src/Build.h"]) return 2;
+        if (![fm fileExistsAtPath:@"src/patch.rs"]) return 2;
         root = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
         if (![fm createDirectoryAtPath:root withIntermediateDirectories:NO attributes:nil error:NULL]) return 2;
         root = Real(root);

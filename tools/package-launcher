@@ -26,10 +26,10 @@ bundle="$stage/$app"
 contents="$bundle/Contents"
 exe=PoE2GamepadLauncher
 lib=PoE2Gamepad.dylib
-build=$(awk -F '"' '/^#define POE_BUILD / {print $2}' src/Build.h)
+build=$(awk -F '"' '/^#define POE_BUILD / {print $2}' .build/Patch.h)
 zip="PoE2-Gamepad-macOS-arm64-$build.zip"
+case $build in ''|*[!0-9]*) echo "Invalid POE_BUILD." >&2; exit 1 ;; esac
 if [ -n "$version" ]; then
-    case $build in ''|*[!0-9]*) echo "Invalid POE_BUILD." >&2; exit 1 ;; esac
     zip="PoE2-Gamepad-$RELEASE_TAG-macOS-arm64-$build.zip"
 fi
 mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources"

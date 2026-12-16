@@ -30,7 +30,7 @@ A valid attestation links the exact ZIP to a GitHub Actions run. It does not aud
 
 ### Compare with your own build
 
-Unzip into a fresh folder. Check the signature and compare the contents with a rebuild using the same version and toolchain. Review the checked-out source before running its build.
+Unzip into a fresh folder. Check the signature and compare the contents with a rebuild using the same version, Rust toolchain, macOS and Xcode. The build and comparison jobs print their compiler versions. Review the checked-out source before running its build.
 
 ```sh
 ditto -x -k "$zip" downloaded
@@ -41,7 +41,7 @@ test "$(git -C source rev-parse HEAD)" = "$sha" &&
   diff -rq "source/dist/PoE 2 Gamepad.app" "downloaded/PoE 2 Gamepad.app"
 ```
 
-No differences means the files inside both apps match byte for byte. ZIP timestamps can vary. A different SDK, compiler or system icon renderer can change output too. Investigate differences before running the app. An ad hoc signature checks integrity without establishing a publisher identity.
+No differences means the files inside both apps match byte for byte. ZIP timestamps can vary. A different SDK, compiler or system icon renderer can change output too. Investigate differences before running the app. An ad hoc signature checks integrity without establishing a publisher identity. The Rust core is linked into the bundled library. Players do not need Rust installed.
 
 ## Cut a release
 

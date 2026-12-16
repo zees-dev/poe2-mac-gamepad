@@ -1,65 +1,63 @@
 CC := xcrun --sdk macosx clang
-CFLAGS := -arch arm64 -isysroot $(shell xcrun --sdk macosx --show-sdk-path) -mmacosx-version-min=13.0 -Isrc -O2 -Wall -Wextra -Werror
-OBJC := $(CFLAGS) -fobjc-arc -framework GameController -framework Foundation
 OUT := .build
-.PHONY: all check test monitor
-all: $(OUT)/monitor
-$(OUT):
-	mkdir -p $@
-$(OUT)/monitor: src/Pad.m src/Pad.h tools/Monitor.m | $(OUT)
-	$(CC) $(OBJC) $(filter %.m,$^) -o $@
-monitor: $(OUT)/monitor
-	$< 30
-$(OUT)/pad-tests: src/Pad.m src/Pad.h tests/PadTests.m | $(OUT)
-	$(CC) $(OBJC) -DPAD_TESTING $(filter %.m,$^) -o $@
-$(OUT)/smoke: src/Pad.m src/Pad.h tests/PadTests.m | $(OUT)
-	$(CC) $(OBJC) $(filter %.m,$^) -o $@
-$(OUT)/client-tests: src/Client.c src/Client.h src/Pad.h tests/ClientTests.c | $(OUT)
-	$(CC) $(CFLAGS) -std=c11 $(filter %.c,$^) -o $@
-test: $(OUT)/pad-tests $(OUT)/smoke $(OUT)/client-tests $(OUT)/backend-tests $(OUT)/hud-tests
-	$(OUT)/pad-tests
-	$(OUT)/smoke
-	$(OUT)/client-tests
-	$(OUT)/backend-tests
-	$(OUT)/hud-tests
-check: all test
-$(OUT)/backend-tests: src/Backend.c src/Backend.h src/Client.c src/Client.h src/Pad.h tests/BackendTests.c | $(OUT)
-	$(CC) $(CFLAGS) -std=c11 $(filter %.c,$^) -o $@
-$(OUT)/hud-tests: tests/HudTests.c src/Settings.c src/Settings.h src/Build.h | $(OUT)
-	$(CC) $(CFLAGS) -std=c11 $< -o $@
-
-SOURCES := src/Bridge.m src/Settings.c src/Backend.c src/Client.c src/Pad.m
-HEADERS := src/Build.h src/Settings.h src/Backend.h src/Client.h src/Pad.h
+export MACOSX_DEPLOYMENT_TARGET := 13.0
+export CARGO_TARGET_DIR := $(abspath $(OUT)/cargo)
+OBJC := -arch arm64 -isysroot $(shell xcrun --sdk macosx --show-sdk-path) -Isrc -I$(OUT) -O2 -Wall -Wextra -Werror -fobjc-arc -framework GameController -framework Foundation
+CORE := $(OUT)/cargo/release/libpoe2_gamepad.a
+PATCH := $(OUT)/Patch.h
 LIB := $(OUT)/PoE2Gamepad.dylib
-all: $(LIB)
-$(LIB): $(SOURCES) $(HEADERS) | $(OUT)
-	$(CC) $(OBJC) -framework AppKit -fvisibility=hidden -dynamiclib -Wl,-install_name,@rpath/PoE2Gamepad.dylib $(SOURCES) -o $@
-	codesign --verify $@
-
 LAUNCHER := $(OUT)/launcher
 APP_FLAGS := $(OBJC) -Ilauncher -framework UniformTypeIdentifiers -framework AppKit -framework Security
-.PHONY: app package
-$(LAUNCHER): | $(OUT)
+.PHONY: all check test patch-check monitor app package launcher-check release-tag-check
+all: $(LIB) $(OUT)/monitor $(OUT)/check-client
+
+$(OUT) $(LAUNCHER):
 	mkdir -p $@
+
+$(PATCH): src/patch.rs tools/identity.rs | $(OUT)
+	rustc --edition 2021 tools/identity.rs -o $(OUT)/identity
+	$(OUT)/identity > $@.tmp && mv $@.tmp $@
+
+$(CORE): Cargo.toml Cargo.lock $(wildcard src/*.rs) Makefile | $(OUT)
+	cargo rustc --locked --offline --release --lib -- --remap-path-prefix="$$(rustc --print sysroot)=/rust"
+
+$(LIB): src/Bridge.m src/Pad.m src/Pad.h $(CORE) $(PATCH) | $(OUT)
+	$(CC) $(OBJC) -framework AppKit -fvisibility=hidden -dynamiclib -Wl,-install_name,@rpath/PoE2Gamepad.dylib -Wl,-S,-dead_strip,-no_exported_symbols $(filter %.m,$^) $(CORE) -o $@
+	codesign --verify $@
+
+$(OUT)/monitor: src/Pad.m src/Pad.h tools/Monitor.m $(CORE) | $(OUT)
+	$(CC) $(OBJC) -Wl,-dead_strip $(filter %.m,$^) $(CORE) -o $@
+monitor: $(OUT)/monitor
+	$< 30
+
+$(OUT)/pad-tests $(OUT)/smoke: src/Pad.m src/Pad.h tests/PadTests.m $(CORE) | $(OUT)
+	$(CC) $(OBJC) $(if $(filter $(OUT)/pad-tests,$@),-DPAD_TESTING) -Wl,-dead_strip $(filter %.m,$^) $(CORE) -o $@
+test: $(OUT)/pad-tests $(OUT)/smoke
+	cargo test --locked --offline --lib
+	$(OUT)/pad-tests
+	$(OUT)/smoke
+
+$(OUT)/check-client: tools/Check.m launcher/Game.m launcher/Game.h $(PATCH) | $(OUT)
+	$(CC) $(APP_FLAGS) $(filter %.m,$^) -o $@
+patch-check:
+	@tools/verify-client "$${GAME_APP:-}"
+	@$(MAKE) -s test
+
 $(LAUNCHER)/Gamepad.icns: launcher/Icon.svg tools/build-icon | $(LAUNCHER)
 	tools/build-icon
-$(LAUNCHER)/PoE2GamepadLauncher: launcher/Main.m launcher/Game.m launcher/Game.h src/Build.h | $(LAUNCHER)
+$(LAUNCHER)/PoE2GamepadLauncher: launcher/Main.m launcher/Game.m launcher/Game.h $(PATCH) | $(LAUNCHER)
 	$(CC) $(APP_FLAGS) $(filter %.m,$^) -o $@
-$(LAUNCHER)/game-tests: tests/GameTests.m launcher/Game.m launcher/Game.h src/Build.h | $(LAUNCHER)
+$(LAUNCHER)/game-tests: tests/GameTests.m launcher/Game.m launcher/Game.h $(PATCH) | $(LAUNCHER)
 	$(CC) $(APP_FLAGS) $< -o $@
 app: $(LAUNCHER)/PoE2GamepadLauncher $(LAUNCHER)/Gamepad.icns $(LIB) launcher/Info.plist
 	tools/package-launcher
 package: app
-$(LAUNCHER)/ui-tests: tests/LauncherTests.m launcher/Main.m launcher/Game.h src/Build.h | $(LAUNCHER)
+$(LAUNCHER)/ui-tests: tests/LauncherTests.m launcher/Main.m launcher/Game.h $(PATCH) | $(LAUNCHER)
 	$(CC) $(APP_FLAGS) $< -o $@
-.PHONY: launcher-check
 launcher-check: $(LAUNCHER)/PoE2GamepadLauncher $(LAUNCHER)/Gamepad.icns $(LAUNCHER)/ui-tests $(LAUNCHER)/game-tests $(LIB)
 	plutil -lint launcher/Info.plist
 	$(LAUNCHER)/game-tests
 	$(LAUNCHER)/ui-tests
-check: launcher-check
-
-.PHONY: release-tag-check
 release-tag-check:
 	tests/release-tag.sh
-check: release-tag-check
+check: all test launcher-check release-tag-check

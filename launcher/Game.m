@@ -1,17 +1,17 @@
 #import "Game.h"
-#import "Build.h"
+#import "Patch.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <Security/Security.h>
 #import <AppKit/NSRunningApplication.h>
 
-static NSString *const Name = @"Path of Exile 2";
-static NSString *const GGG = @"identifier \"com.GGG.PathOfExile2\" and anchor apple generic and "
-                             @"certificate leaf[subject.OU] = \"TJ6HQ3CPF2\"";
+static NSString *const Name = @POE_NAME;
+static NSString *const GGG = @"identifier \"" POE_BUNDLE "\" and anchor apple generic and "
+                             @"certificate leaf[subject.OU] = \"" POE_TEAM "\"";
 static NSString *const Library = @"Contents/Frameworks/PoE2Gamepad.dylib";
 
 NSString *PGDefaultGamePath(void) {
     return [NSHomeDirectory() stringByAppendingPathComponent:
-        @"Library/Application Support/Path of Exile 2/Path of Exile 2.app"];
+        @"Library/Application Support/" POE_NAME "/" POE_NAME ".app"];
 }
 
 NSString *PGGamePath(NSString *input) {
@@ -24,11 +24,11 @@ NSString *PGGamePath(NSString *input) {
 }
 
 BOOL PGGameIsRunning(void) {
-    return [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.GGG.PathOfExile2"].count > 0;
+    return [NSRunningApplication runningApplicationsWithBundleIdentifier:@POE_BUNDLE].count > 0;
 }
 
 static NSString *Executable(NSString *app) {
-    return [app stringByAppendingPathComponent:@"Contents/MacOS/Path of Exile 2"];
+    return [app stringByAppendingPathComponent:@"Contents/MacOS/" POE_NAME];
 }
 
 static NSString *Real(NSString *path) {
@@ -59,7 +59,7 @@ static NSString *SHA256(NSString *path) {
 
 // Resolves the selected app and returns an error, or nil with *resolved set
 // to the symlink-free bundle whose fixed executable passed every check.
-static NSString *CheckGame(NSString *input, NSString **resolved) {
+NSString *PGCheckGame(NSString *input, NSString **resolved) {
     NSString *path = PGGamePath(input);
     if (!path.absolutePath) return @"Enter the full path to Path of Exile 2.app or the folder that contains it.";
     NSString *app = Real(path);
@@ -69,11 +69,11 @@ static NSString *CheckGame(NSString *input, NSString **resolved) {
     NSString *exe = Executable(app);
     NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[app stringByAppendingPathComponent:@"Contents/Info.plist"]];
     if (![Real(exe) isEqualToString:exe] || ![info[@"CFBundleExecutable"] isEqual:Name] ||
-        ![info[@"CFBundleIdentifier"] isEqual:@"com.GGG.PathOfExile2"] || !Signed(app, 0, GGG))
+        ![info[@"CFBundleIdentifier"] isEqual:@POE_BUNDLE] || !Signed(app, 0, GGG))
         return @"Couldn’t verify the signed game. Choose an unmodified standalone installation.";
     NSString *build = info[@"CFBundleVersion"];
     if (![build isEqual:@POE_BUILD]) {
-        if ([app isEqual:@"/Applications/Path of Exile 2.app"])
+        if ([app isEqual:@"/Applications/" POE_NAME ".app"])
             return @"This copy may be the bootstrapper. Click Use Default to check the game in Application Support.";
         return [NSString stringWithFormat:@"Unsupported game build %@. This launcher requires build %s. "
                 "Use the regular game app until a compatible launcher is available.", build, POE_BUILD];
@@ -95,7 +95,7 @@ static NSString *CheckLauncher(NSString *bundle, NSString **library) {
 }
 
 static NSString *CheckLaunch(NSString *input, NSString **app, NSString **library) {
-    return CheckLauncher(NSBundle.mainBundle.bundlePath, library) ?: CheckGame(input, app);
+    return CheckLauncher(NSBundle.mainBundle.bundlePath, library) ?: PGCheckGame(input, app);
 }
 
 NSString *PGCheckLaunch(NSString *input) {

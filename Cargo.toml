@@ -1,0 +1,13 @@
+[package]
+name = "poe2-gamepad"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+opt-level = "s"

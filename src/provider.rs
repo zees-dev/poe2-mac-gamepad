@@ -175,24 +175,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn controls_and_activation() {
+    fn stick_activation() {
         let mut pad = PadState {
             connected: true,
+            lx: -0.9,
+            ry: 0.1,
             ..PadState::default()
         };
-        // Independent reference in Apple order, including the touchpad alias.
-        for (i, bit) in [10, 11, 12, 13, 0, 1, 2, 3, 8, 9, 6, 7, 4, 5, 5, 14, 15]
-            .into_iter()
-            .enumerate()
-        {
-            pad.buttons = 1 << i;
-            let now = Frame::from(pad);
-            assert_eq!(now.sample.buttons, 1 << bit);
-            assert!(now.activated(Frame::default()) && !now.activated(now));
-        }
-        pad.buttons = 0;
-        pad.lx = -0.9;
-        pad.ry = 0.1;
         let old = Frame::from(pad);
         assert!(!old.activated(Frame::default()));
         pad.ry = 0.91;
@@ -218,6 +207,20 @@ mod tests {
             assert!(attach(0, &methods, &mut slot, allocate));
             assert_ne!(slot, methods.as_ptr() as usize);
         }
+        // SAFETY: attach installed a process-lifetime table on the test device.
+        let installed = unsafe { &*(slot as *const Methods) };
+        assert_eq!(
+            installed[9..13],
+            [
+                list as *const () as usize,
+                connected as *const () as usize,
+                art as *const () as usize,
+                sample as *const () as usize,
+            ]
+        );
+        // SAFETY: the checked slot above is the sample callback.
+        let read: extern "C" fn(usize, *const u32) -> Sample =
+            unsafe { std::mem::transmute(installed[12]) };
         assert!(list(0).begin.is_null());
         let mut previous = 0;
         for (family, prompt) in [(0, 1), (1, 2), (2, 5), (3, 1)] {
@@ -242,11 +245,35 @@ mod tests {
             let id = unsafe { *Box::from_raw(ids.begin) };
             assert!(connected(0, &id) && !connected(0, &previous));
             assert_eq!(art(0, &id), PRESENT | prompt);
-            let s = sample(0, &id);
+            let s = read(0, &id);
             assert_eq!(
                 [s.lx, s.ly, s.rx, s.ry, s.lt, s.rt],
                 [-0.5, 0.4, 0.1, -0.2, 0.3, 0.9]
             );
+            // Apple order, including View and the PlayStation touchpad alias.
+            for (i, bit) in [10, 11, 12, 13, 0, 1, 2, 3, 8, 9, 6, 7, 4, 5, 5, 14, 15]
+                .into_iter()
+                .enumerate()
+            {
+                let press = Frame::from(PadState {
+                    buttons: 1 << i,
+                    ..pad
+                });
+                assert!(press.activated(f) && !press.activated(press));
+                publish(press);
+                assert_eq!(read(0, &id).buttons, 1 << bit);
+                assert_eq!(read(0, &previous), Sample::default());
+                // L2 modifies the bar without replacing the other button.
+                publish(Frame::from(PadState {
+                    buttons: (1 << 15) | (1 << i),
+                    lt: 1.0,
+                    ..pad
+                }));
+                let chord = read(0, &id);
+                assert_eq!((chord.lt, chord.buttons), (1.0, (1 << 14) | (1 << bit)));
+                publish(f);
+                assert_eq!(read(0, &id).buttons, 0);
+            }
             previous = id;
         }
         publish(Frame::default());

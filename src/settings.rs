@@ -148,27 +148,14 @@ impl Settings {
         can_switch: unsafe extern "C" fn(*mut c_void) -> bool,
         build: unsafe extern "C" fn(*mut c_void, i32) -> NativeResult,
     ) {
-        // SAFETY: `has_type` verifies non-null `state` with `IN_GAME` vtable before field reads.
-        let in_game = unsafe {
-            has_type(base, state, IN_GAME)
-                && read_u8(state, IN_GAME_READY_OFFSET) != 0
-                && !read_ptr(state, IN_GAME_WORLD_OFFSET).is_null()
-        };
-        if !in_game {
+        // SAFETY: the state is borrowed from the verified client between frames.
+        if !unsafe { in_world(base, state) } {
             self.hud_device = 0;
             return;
         }
-
-        // SAFETY: Verified `InGameState` holds its UI root pointer at `IN_GAME_UI_OFFSET`.
-        let ui = unsafe { read_ptr(state, IN_GAME_UI_OFFSET) };
-        if ui.is_null() {
+        let Some(ui_scheme) = (unsafe { ready_scheme(state) }) else {
             return;
-        }
-        // SAFETY: the client initializes the scheme only when the ready flag is set.
-        if unsafe { read_u8(ui, UI_READY_OFFSET) } != READY {
-            return;
-        }
-        let ui_scheme = unsafe { read_u8(ui, UI_SCHEME_OFFSET) };
+        };
         if !matches!(ui_scheme, SCHEME_KEYBOARD | SCHEME_GAMEPAD) {
             return;
         }
@@ -180,7 +167,12 @@ impl Settings {
         };
         // SAFETY: Verified `InGameState` holds its active input handler at `IN_GAME_HANDLER_OFFSET`.
         let handler = unsafe { read_ptr(state, IN_GAME_HANDLER_OFFSET) };
-        if !unsafe { has_type(base, handler, expected_handler) } {
+        let hooked = gamepad
+            && !handler.is_null()
+            && CONTROLLER_JOB
+                .get()
+                .is_some_and(|job| unsafe { read_usize(handler, 0) == job.address_point() });
+        if !hooked && !unsafe { has_type(base, handler, expected_handler) } {
             return;
         }
 
@@ -199,6 +191,10 @@ impl Settings {
             self.hud_device = wanted;
         }
         if gamepad == (wanted != 0) && self.hud_device == wanted {
+            if gamepad && !hooked {
+                // SAFETY: the original handler and its settled HUD match the live device.
+                unsafe { install_controller_update(base, handler) };
+            }
             return;
         }
         // SAFETY: `top` and `can_switch` expect a verified `InGameState` pointer.
@@ -226,6 +222,132 @@ impl Settings {
             write_f32(state, IN_GAME_DELAY_OFFSET, HUD_REBUILD_DELAY);
         }
         self.hud_device = wanted;
+    }
+}
+
+// SAFETY: state comes from the verified state manager for this update.
+unsafe fn in_world(base: usize, state: *mut c_void) -> bool {
+    unsafe {
+        has_type(base, state, IN_GAME)
+            && read_u8(state, IN_GAME_READY_OFFSET) != 0
+            && !read_ptr(state, IN_GAME_WORLD_OFFSET).is_null()
+    }
+}
+
+// SAFETY: the world owns the UI. The scheme is uninitialized until ready.
+unsafe fn ready_scheme(state: *mut c_void) -> Option<u8> {
+    unsafe {
+        let ui = read_ptr(state, IN_GAME_UI_OFFSET);
+        (!ui.is_null() && read_u8(ui, UI_READY_OFFSET) == READY)
+            .then(|| read_u8(ui, UI_SCHEME_OFFSET))
+    }
+}
+
+struct ControllerJob {
+    base: usize,
+    main_thread: std::thread::ThreadId,
+    table: [usize; VTABLE_PREFIX + CONTROLLER_METHODS],
+}
+
+impl ControllerJob {
+    fn address_point(&self) -> usize {
+        self.table[VTABLE_PREFIX..].as_ptr() as usize
+    }
+}
+
+static CONTROLLER_JOB: OnceLock<ControllerJob> = OnceLock::new();
+
+// SAFETY: called between frame jobs on the verified player's controller handler.
+// Keep the replacement table for the process lifetime, never the handler.
+unsafe fn install_controller_update(base: usize, handler: *mut c_void) {
+    let original = base + CONTROLLER_HANDLER;
+    // SAFETY: the verified table has two ABI header words before the
+    // address point and 40 methods after it. Copy both parts together.
+    unsafe {
+        let start = (original as *const usize).sub(VTABLE_PREFIX);
+        let table = &*start.cast::<[usize; VTABLE_PREFIX + CONTROLLER_METHODS]>();
+        let index = VTABLE_PREFIX + CONTROLLER_UPDATE_SLOT;
+        if table[index] != base + CONTROLLER_UPDATE {
+            return;
+        }
+        let job = CONTROLLER_JOB.get_or_init(|| {
+            let mut table = *table;
+            table[index] = update_controller as *const () as usize;
+            ControllerJob {
+                base,
+                main_thread: std::thread::current().id(),
+                table,
+            }
+        });
+        let _ = AtomicUsize::from_ptr(handler.cast()).compare_exchange(
+            original,
+            job.address_point(),
+            Ordering::Release,
+            Ordering::Relaxed,
+        );
+    }
+}
+
+unsafe extern "C" fn update_controller(handler: *mut c_void, input: *mut c_void, dt: f32) {
+    let Some(job) = CONTROLLER_JOB.get() else {
+        return;
+    };
+    let base = job.base;
+    // SAFETY: the native input job owns the handler and its enclosing
+    // state for the call. Resolve the current state anew on every update.
+    unsafe {
+        let update: unsafe extern "C" fn(*mut c_void, *mut c_void, f32) =
+            mem::transmute(base + CONTROLLER_UPDATE);
+        if std::thread::current().id() != job.main_thread {
+            return update(handler, input, dt);
+        }
+        let mode: unsafe extern "C" fn() -> i32 = mem::transmute(base + CURRENT_MODE);
+        let top: unsafe extern "C" fn(*mut c_void) -> bool = mem::transmute(base + IS_TOP_STATE);
+        let states = read_ptr(base as *const c_void, STATES);
+        if states.is_null() {
+            return update(handler, input, dt);
+        }
+        let state = read_ptr(states, STATES_IN_GAME_OFFSET);
+        controller_frame(base, state, handler, mode(), top, || {
+            update(handler, input, dt)
+        });
+    }
+}
+
+// The Mac preference reader can never return Controller. The native dispatcher
+// treats that mismatch as a pending layout change and discards bound actions.
+// Use its no-preference path only for the stable controller input job. Bindings
+// are read through the handler's own settings pointer, which stays intact.
+unsafe fn controller_frame(
+    base: usize,
+    state: *mut c_void,
+    handler: *mut c_void,
+    mode: i32,
+    top: unsafe extern "C" fn(*mut c_void) -> bool,
+    update: impl FnOnce(),
+) {
+    // SAFETY: only the main-thread input job borrows this state for the
+    // call. The other known settings readers run outside it (docs/patches.md).
+    // Keep no Rust reference across the native callback.
+    unsafe {
+        if mode != CONTROLLER
+            || !in_world(base, state)
+            || read_ptr(state, IN_GAME_HANDLER_OFFSET) != handler
+            || !read_ptr(state, IN_GAME_PENDING_BUILD_OFFSET).is_null()
+            || ready_scheme(state) != Some(SCHEME_GAMEPAD)
+            || !top(state)
+        {
+            return update();
+        }
+        let settings = base + SETTINGS_INSTANCE;
+        if read_usize(state, IN_GAME_SETTINGS_OFFSET) != settings {
+            return update();
+        }
+        write_usize(state, IN_GAME_SETTINGS_OFFSET, 0);
+        update();
+        if read_usize(state, IN_GAME_SETTINGS_OFFSET) == 0 {
+            write_usize(state, IN_GAME_SETTINGS_OFFSET, settings);
+        }
     }
 }
 
@@ -527,6 +649,94 @@ mod tests {
         };
         result.words[RESULT_PRIMARY_WORD].write(10 + scheme as usize);
         result
+    }
+
+    #[test]
+    fn bound_actions_follow_the_live_controller_scheme() {
+        let mut state = [0usize; 0x100];
+        let mut ui = [0u8; UI_READY_OFFSET + 1];
+        let mut table = [1usize; VTABLE_PREFIX + CONTROLLER_METHODS];
+        table[..2].copy_from_slice(&[17, 23]);
+        let original = table[2..].as_mut_ptr() as usize;
+        let base = original - CONTROLLER_HANDLER;
+        let mut handler = original;
+        let settings = base + SETTINGS_INSTANCE;
+        let object = state.as_mut_ptr().cast::<c_void>();
+        let pad = (&raw mut handler).cast::<c_void>();
+        // Mirror the native action dispatcher's transition check. The Mac
+        // preference reader returns a keyboard mode for every saved string.
+        let blocked = || unsafe {
+            read_usize(object, IN_GAME_SETTINGS_OFFSET) != 0
+                && read_u8(read_ptr(object, IN_GAME_UI_OFFSET), UI_SCHEME_OFFSET) != SCHEME_KEYBOARD
+        };
+        // SAFETY: all mock objects cover their fields and outlive each call.
+        unsafe {
+            write_usize(object, 0, base + IN_GAME);
+            write_usize(object, IN_GAME_SETTINGS_OFFSET, settings);
+            write_usize(object, IN_GAME_UI_OFFSET, ui.as_mut_ptr() as usize);
+            write_usize(object, IN_GAME_HANDLER_OFFSET, pad as usize);
+            write_usize(object, IN_GAME_WORLD_OFFSET, 1);
+            object.cast::<u8>().add(IN_GAME_READY_OFFSET).write(READY);
+            ui[UI_READY_OFFSET] = READY;
+            ui[UI_SCHEME_OFFSET] = SCHEME_GAMEPAD;
+            assert!(blocked());
+            // Reject a changed slot. The client replaces the handler on a
+            // profile switch, and each replacement needs the same callback.
+            let mut hud = Settings::default();
+            hud.sync_hud(base, object, DEVICES[0], yes, yes, build);
+            assert_eq!(handler, original);
+            table[2 + CONTROLLER_UPDATE_SLOT] = base + CONTROLLER_UPDATE;
+            for device in DEVICES {
+                hud.sync_hud(base, object, device, yes, yes, build);
+                write_usize(object, IN_GAME_PENDING_BUILD_OFFSET, 0);
+                handler = original;
+                hud.sync_hud(base, object, device, yes, yes, build);
+                assert_ne!(handler, original);
+                let installed = &*(handler as *const [usize; CONTROLLER_METHODS]);
+                assert_eq!(installed[20], update_controller as *const () as usize);
+                assert_eq!(installed[25], table[2 + 25]);
+                assert_eq!(
+                    (handler as *const usize).sub(2).cast::<[usize; 2]>().read(),
+                    [17, 23]
+                );
+                write_f32(object, IN_GAME_DELAY_OFFSET, 0.);
+                hud.sync_hud(base, object, device, yes, yes, build);
+                assert_eq!(
+                    object.byte_add(IN_GAME_DELAY_OFFSET).cast::<f32>().read(),
+                    HUD_REBUILD_DELAY
+                );
+                controller_frame(base, object, pad, CONTROLLER, yes, || assert!(!blocked()));
+                assert_eq!(read_usize(object, IN_GAME_SETTINGS_OFFSET), settings);
+            }
+            let passthrough = |mode, handler, top| {
+                let mut calls = 0;
+                controller_frame(base, object, handler, mode, top, || {
+                    calls += 1;
+                    assert!(blocked());
+                });
+                assert_eq!(calls, 1);
+            };
+            passthrough(MOUSE, pad, yes);
+            passthrough(WASD, pad, yes);
+            passthrough(CONTROLLER, pad, overlay);
+            passthrough(CONTROLLER, ptr::null_mut(), yes);
+            write_usize(object, IN_GAME_PENDING_BUILD_OFFSET, 1);
+            passthrough(CONTROLLER, pad, yes);
+            write_usize(object, IN_GAME_PENDING_BUILD_OFFSET, 0);
+            controller_frame(base, object, pad, CONTROLLER, yes, || {
+                write_usize(object, IN_GAME_SETTINGS_OFFSET, 42);
+            });
+            assert_eq!(read_usize(object, IN_GAME_SETTINGS_OFFSET), 42);
+            passthrough(CONTROLLER, pad, yes);
+            write_usize(object, IN_GAME_SETTINGS_OFFSET, settings);
+            ui[UI_SCHEME_OFFSET] = SCHEME_KEYBOARD;
+            controller_frame(base, object, pad, CONTROLLER, yes, || {
+                assert_eq!(read_usize(object, IN_GAME_SETTINGS_OFFSET), settings);
+            });
+            ui[UI_SCHEME_OFFSET] = SCHEME_GAMEPAD;
+            ui[UI_READY_OFFSET] = 0;
+            passthrough(CONTROLLER, pad, yes);
+        }
     }
 
     #[test]

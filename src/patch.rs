@@ -26,6 +26,7 @@ pub const ASSIGN: usize = 0x20975c8;
 pub const CURRENT_MODE: usize = 0x27c6158;
 pub const SET_MODE: usize = 0x27c607c;
 pub const SETTINGS: usize = 0x2067108;
+pub(crate) const SETTINGS_INSTANCE: usize = 0x4edc418;
 pub const AUTO_SWITCH: usize = 0x207b4ec;
 
 // The native keyboard transition checks the current state and auto-detection setting.
@@ -214,6 +215,10 @@ pub(crate) const STATES: usize = 0x61cfe40;
 pub(crate) const IN_GAME: usize = 0x4c00048;
 pub(crate) const KEYBOARD_HANDLER: usize = 0x49730b8;
 pub(crate) const CONTROLLER_HANDLER: usize = 0x4972f68;
+pub(crate) const VTABLE_PREFIX: usize = 2; // offset to top and RTTI pointer
+pub(crate) const CONTROLLER_METHODS: usize = 40;
+pub(crate) const CONTROLLER_UPDATE_SLOT: usize = 20;
+pub(crate) const CONTROLLER_UPDATE: usize = 0x83d338;
 pub(crate) const IS_TOP_STATE: usize = 0x1f0cff8;
 pub(crate) const CAN_SWITCH_SCHEME: usize = 0x1945438;
 pub(crate) const BUILD_SCHEME: usize = 0x193e4c4;
@@ -266,6 +271,7 @@ pub(crate) const IN_GAME_UI_OFFSET: usize = 0x2e8;
 pub(crate) const IN_GAME_HANDLER_OFFSET: usize = 0x2f0;
 pub(crate) const IN_GAME_WORLD_OFFSET: usize = 0x310;
 pub(crate) const IN_GAME_READY_OFFSET: usize = 0x318;
+pub(crate) const IN_GAME_SETTINGS_OFFSET: usize = 0x4b0;
 pub(crate) const IN_GAME_PENDING_BUILD_OFFSET: usize = 0x4b8;
 pub(crate) const IN_GAME_DELAY_OFFSET: usize = 0x4f8;
 pub(crate) const UI_SCHEME_OFFSET: usize = 0x5b0;

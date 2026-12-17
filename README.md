@@ -109,7 +109,8 @@ We tested one physical controller in several modes and simulated additional cont
 
 - Disconnecting the active controller during play can return you to login. With detection on, press a key. Otherwise, select **WASD** or **Click to Move**. Wait for the keyboard layout before disconnecting.
 - Open menus can retain the previous button prompts until refreshed. Very short presses can be missed.
-- Automatic switching was tested in pre-login Options. Switching during gameplay, combat and physical Xbox hardware remain untested. Two test sessions crashed on exit after visiting Credits. The cause is unknown.
+- In v0.4.0, bound skills and Dodge Roll can highlight without activating. We confirmed both actions in a test build with a GameSir Tarantula Pro in DualShock 4 mode. Other profiles have automated coverage only for this fix.
+- Automatic switching was tested in pre-login Options. Switching during gameplay and physical Xbox hardware remain untested. Two test sessions crashed on exit after visiting Credits. The cause is unknown.
 
 ## Build from source
 

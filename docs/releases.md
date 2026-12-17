@@ -1,6 +1,6 @@
 # Releases
 
-The [Release workflow](../.github/workflows/release.yml) builds the selected `main` commit for Apple Silicon, checks an independent rebuild, publishes a versioned disk image (DMG) and SHA256SUMS, then downloads them on a fresh macOS runner. Open the DMG, drag **PoE 2 Gamepad** to **Applications**, then eject the image. GitHub’s automatic source archives do not contain the app. A push or merge alone never publishes anything.
+The [Release workflow](../.github/workflows/release.yml) builds the selected `main` commit for Apple Silicon, checks an independent rebuild, publishes a versioned disk image (`PoE2-Gamepad-vX.Y.Z-macOS-arm64.dmg`) and `SHA256SUMS`, then downloads them on a fresh macOS runner. Each release highlights the native Mac client build used for testing in its notes. Open the DMG, drag **PoE 2 Gamepad** to **Applications**, then eject the image. GitHub’s automatic source archives do not contain the app. A push or merge alone never publishes anything.
 
 ## Verify a download
 
@@ -43,13 +43,13 @@ No differences means the files inside both apps match byte for byte. Disk image 
 
 ## Cut a release
 
-Use the repository skill **$poe2-release** with an explicit release request. It compares the previous stable release to the full remote `main` SHA, proposes the SemVer increment and writes player-facing highlights. For a planning-only request it stops before dispatch. The agent passes the reviewed commit to Actions so a branch change cannot silently change the release.
+Use the repository skill **$poe2-release** with an explicit release request. It compares the previous stable release to the full remote `main` SHA, confirms which client build was tested with that commit, proposes the SemVer increment and writes player-facing highlights. For a planning-only request it stops before dispatch. The agent passes the reviewed commit and `tested_build` to Actions so a branch change cannot silently change the release.
 
-For manual operation, open **Actions → Release → Run workflow** on `main`. Leave the inputs blank for the next stable patch, beginning at `v0.1.0`. Supply a higher `vX.Y.Z` for a minor or major release. The same workflow accepts dispatches through the GitHub CLI or API. All releases inherit repository visibility.
+For manual operation, open **Actions → Release → Run workflow** on `main`. Set `tested_build` to the decimal client build number verified with that commit. Leave `tag` blank for the next stable patch, beginning at `v0.1.0`, or supply a higher `vX.Y.Z` for a minor or major release. `notes` and `expected_sha` are optional. The same workflow accepts dispatches through the GitHub CLI or API. All releases inherit repository visibility.
 
-The release template includes the risk notice, **Highlights** and **Compatibility**. GitHub appends generated release notes. You can edit the description later. Treat the published tag and binaries as fixed.
+The release template includes the risk notice, **Highlights** and **Compatibility** with the tested client build in bold. GitHub appends generated release notes. You can edit the description later. Treat the published tag and binaries as fixed.
 
-1. **Build** checks out the dispatched SHA with read-only access. It runs the tests, stamps the staged bundle, signs the app ad hoc and checks the Applications shortcut and a copy of the app from the read-only image. The app and the Applications shortcut must be the only visible items at the top level of the DMG. No game installation or account is needed.
+1. **Build** verifies the dispatched `main` commit and decimal `tested_build`, then checks out the commit with read-only access. It runs the tests, stamps the staged bundle, signs the app ad hoc, packages `PoE2-Gamepad-vX.Y.Z-macOS-arm64.dmg` and checks the Applications shortcut and a copy of the app from the read-only image. The app and the Applications shortcut must be the only visible items at the top level of the DMG. No game installation or account is needed.
 2. **Compare** checks the original DMG digest on a fresh Mac, independently rebuilds the same commit and compares every file in the app. A difference stops publication before a tag is created.
 3. **Publish** checks the artifact digest, visibility and head of `main` before creating provenance where supported. It rechecks visibility and the commit before reserving the tag. GitHub CLI uploads both files before publishing. Only this job has permission to publish.
 4. **Verify published assets** resolves the tag, downloads the release, matches the original digest, checks the shortcut, bundle version and both signatures, and checks provenance when present. Wait for this job to pass before sharing a link.

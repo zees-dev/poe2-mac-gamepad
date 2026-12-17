@@ -1,52 +1,24 @@
 use std::{ffi::c_void, mem};
 
-// The only supported native Mac client build (arm64). See docs/patches.md before editing.
+// Shared Apple identity and native ABI. See docs/patches.md before editing.
 // tools/identity.rs exports just the values used by the Apple adapters.
 pub const POE_NAME: &str = "Path of Exile 2";
 pub const POE_BUNDLE: &str = "com.GGG.PathOfExile2";
 pub const POE_TEAM: &str = "TJ6HQ3CPF2";
-pub const POE_BUILD: &str = "334252";
-pub const POE_UUID: &str = "1137CC34-9D9D-3173-BFE3-9B71D0752B4C";
-pub const POE_SHA256: &str = "da7bc85969849be8c0fbae30161f55b7a0fa3d23a2eaa56d40780949ce493738";
 pub const POE_BRIDGE: &str = "ApplicationBridge";
 pub const POE_TICK: &str = "updateClient";
 pub const POE_ENCODING: &str = "v16@0:8";
-pub const UPDATE_CLIENT: usize = 0x3230e14;
 
-// Addresses relative to the Mach-O executable header unless marked as fields.
-pub const MANAGER_READY: usize = 0x61c8418;
-pub const MANAGER: usize = 0x61c8420;
+// Fields relative to their owning objects.
 pub const DEVICE_OFFSET: usize = 0x108; // manager field
-pub const EMPTY_METHODS: usize = 0x4d47970;
-pub const ALLOCATE: usize = 0x331be78;
-pub const PLAYERS_READY: usize = 0x4edcb60;
-pub const PLAYERS: usize = 0x4edcb80;
-pub const ASSIGNED: usize = 0x209798c;
-pub const ASSIGN: usize = 0x20975c8;
-pub const CURRENT_MODE: usize = 0x27c6158;
-pub const SET_MODE: usize = 0x27c607c;
-pub const SETTINGS: usize = 0x2067108;
-pub(crate) const SETTINGS_INSTANCE: usize = 0x4edc418;
-pub const AUTO_SWITCH: usize = 0x207b4ec;
 
 // The native keyboard transition checks the current state and auto-detection setting.
-pub(crate) const CLIENT: usize = 0x61cce40;
-pub(crate) const CLIENT_METHODS: usize = 0x4972a08;
 pub(crate) const KEYBOARD_METHOD_OFFSET: usize = 0x58;
-pub(crate) const RETURN_TO_KEYBOARD: usize = 0x814840;
 
 // Native haptics. The play listener identifies the owner without adding a listener.
 pub(crate) const PLAY_HAPTIC_OFFSET: usize = 0x180;
-pub(crate) const HAPTIC_METHODS: usize = 0x4975a38;
-pub(crate) const PLAY_HAPTIC: usize = 0x81adec;
-pub(crate) const HAPTIC_OWNER_METHODS: usize = 0x4972ac0;
 pub(crate) const HAPTIC_BACKEND_OFFSET: usize = 0x630;
-pub(crate) const RESOURCES: usize = 0x28ef49c;
-pub(crate) const HAPTIC_TABLE: usize = 0x867008;
-pub(crate) const HAPTIC_PATH: usize = 0x3ed9f00;
 pub(crate) const HAPTIC_PATH_LEN: usize = 29;
-pub(crate) const HAPTIC_LOADERS: [usize; 2] = [0x867000, 0x867004];
-pub(crate) const FIND_HAPTIC: usize = 0x2ab6854;
 // Three mandatory row references indexed directly by the client's health code.
 // All other events are supplied by the game through the same callbacks.
 pub(crate) const HEALTH_ROWS: [&str; 3] = [
@@ -56,10 +28,6 @@ pub(crate) const HEALTH_ROWS: [&str; 3] = [
 ];
 pub(crate) const HAPTIC_FOLDER: &str = "Audio/Haptics/";
 pub(crate) const MAX_HAPTIC_BYTES: usize = 4 * 1024 * 1024;
-pub(crate) const FILE_SYSTEM: usize = 0x3243a60;
-pub(crate) const FILE_KEY: usize = 0x323f518;
-pub(crate) const READ_FILE: usize = 0x3248548;
-pub(crate) const FREE_ASSET_BYTES: usize = 0x331c32c;
 
 #[repr(C)]
 pub(crate) struct HapticSignal {
@@ -174,10 +142,7 @@ pub const BUTTONS: [u32; 16] = [
     1 << 16,
 ];
 
-pub const PROVIDER_STUBS: [usize; 14] = [
-    0x36e30c8, 0x36e30cc, 0x36e30e0, 0x36e30e8, 0x36e30ec, 0x36e30f0, 0x36e30f4, 0x36e30f8,
-    0x36e30fc, 0x36e3100, 0x36e310c, 0x36e3114, 0x36e311c, 0x36e3128,
-];
+pub const PROVIDER_SLOTS: usize = 14;
 pub const LIST_SLOT: usize = 9;
 pub const CONNECTED_SLOT: usize = 10;
 pub const ART_SLOT: usize = 11;
@@ -211,42 +176,9 @@ const _: () = {
 };
 
 // InGameState owns an independent HUD and input handler for each UI scheme.
-pub(crate) const STATES: usize = 0x61cfe40;
-pub(crate) const IN_GAME: usize = 0x4c00048;
-pub(crate) const KEYBOARD_HANDLER: usize = 0x49730b8;
-pub(crate) const CONTROLLER_HANDLER: usize = 0x4972f68;
 pub(crate) const VTABLE_PREFIX: usize = 2; // offset to top and RTTI pointer
 pub(crate) const CONTROLLER_METHODS: usize = 40;
 pub(crate) const CONTROLLER_UPDATE_SLOT: usize = 20;
-pub(crate) const CONTROLLER_UPDATE: usize = 0x83d338;
-pub(crate) const IS_TOP_STATE: usize = 0x1f0cff8;
-pub(crate) const CAN_SWITCH_SCHEME: usize = 0x1945438;
-pub(crate) const BUILD_SCHEME: usize = 0x193e4c4;
-
-// Native Input tab on the same build. Source and lookup steps are in the sibling workbench.
-pub(crate) const TAB_LISTENER: usize = 0x4b1ac58;
-pub(crate) const INPUT_TAB: usize = 0x4b14428;
-pub(crate) const METHOD_PICKER: usize = 0x4d58108;
-pub(crate) const METHOD_TAG: usize = 0x12c0df8;
-pub(crate) const METHOD_LISTENER: usize = 0x4b1a9c8;
-pub(crate) const CHANGE_METHOD: usize = 0x12c0f54;
-pub(crate) const GET_SIGNAL: usize = 0x8da0b8;
-pub(crate) const RELEASE_SIGNAL: usize = 0x4ab60;
-pub(crate) const CONTROLLER_LABEL: usize = 0x3fc0be8;
-pub(crate) const CONTROLLER_ICON: usize = 0x4a92010;
-pub(crate) const LOCALIZE: usize = 0x2a1b468;
-pub(crate) const RELEASE_LABEL: usize = 0x331c2f0;
-pub(crate) const LOAD_IMAGE: usize = 0x39fe150;
-pub(crate) const RELEASE_IMAGE: usize = 0x28eeef8;
-pub(crate) const ADD_METHOD: usize = 0x398538c;
-pub(crate) const SET_IMAGE: usize = 0x3985f00;
-pub(crate) const ITEM: usize = 0x3985a20;
-pub(crate) const SELECTED: usize = 0x398626c;
-pub(crate) const SELECT_ROW: usize = 0x39867b8;
-pub(crate) const REFRESH_DEVICES: usize = 0x127ce24;
-pub(crate) const REFRESH_INPUT: usize = 0x12801a0;
-pub(crate) const SHOW_CONTROL: usize = 0x394cccc;
-pub(crate) const HIDE_KEYBOARD_ROW: usize = 0x1262b1c;
 
 // Nontrivial return values, tagged option entries and listener vtable layout.
 pub(crate) const TAGGED_MODE_PAD: usize = 23;

@@ -1,5 +1,6 @@
 //! Supply just the missing output device. The game owns effect selection,
 //! player routing, settings, strength, spatial updates and stop requests.
+use crate::layout::{Haptics, Layout};
 use crate::{
     pad,
     patch::*,
@@ -26,49 +27,55 @@ extern "C" {
 
 #[derive(Default)]
 pub(crate) struct Output {
-    base: usize,
+    active: bool,
     waves: HashMap<Vec<u32>, Wave>,
 }
 
 impl Output {
     // SAFETY: verified image, live player manager, main thread between updates.
-    pub(crate) unsafe fn sync(&mut self, base: usize, active: bool) {
+    pub(crate) unsafe fn sync(&mut self, image: &Layout, active: bool) {
+        let Some(haptics) = &image.haptics else {
+            return;
+        };
         let controller = if active { pad::active() } else { ptr::null() };
         // SAFETY: Pad.m retains the current controller. The client owns the
         // inline listener and its owner until it removes the listener.
         unsafe {
-            self.base = 0;
+            self.active = false;
             if !PadHaptics(controller) {
                 return;
             }
-            let signal = (base + PLAYERS + PLAY_HAPTIC_OFFSET) as *const HapticSignal;
-            let Some(slot) = output_slot(base, signal) else {
+            let signal = (image.players + PLAY_HAPTIC_OFFSET) as *const HapticSignal;
+            let Some(slot) = output_slot(haptics, signal) else {
                 return;
             };
             if slot.read().is_null() {
-                install(base, slot);
+                install(image, haptics, slot);
             }
             // Only our device has these callbacks. Leave foreign outputs opaque.
-            self.base = base;
+            self.active = true;
         }
     }
 }
 
 // SAFETY: the play signal belongs to the verified player manager. Subscription
 // changes and the owner lifetime are serialized with the main frame update.
-unsafe fn output_slot(base: usize, signal: *const HapticSignal) -> Option<*mut *mut HapticBackend> {
+unsafe fn output_slot(
+    image: &Haptics,
+    signal: *const HapticSignal,
+) -> Option<*mut *mut HapticBackend> {
     unsafe {
         let first = &raw const (*signal).inline;
         if (*signal).dispatch != 0
             || (*signal).first != first
-            || (*first).methods != base + HAPTIC_METHODS
-            || (*first).callback != base + PLAY_HAPTIC
+            || (*first).methods != image.haptic_methods
+            || (*first).callback != image.play_haptic
             || (*first).adjustment != 0
         {
             return None;
         }
         let owner = (*first).owner;
-        if owner == 0 || (owner as *const usize).read() != base + HAPTIC_OWNER_METHODS {
+        if owner == 0 || (owner as *const usize).read() != image.haptic_owner_methods {
             return None;
         }
         Some((owner + HAPTIC_BACKEND_OFFSET) as *mut *mut HapticBackend)
@@ -78,9 +85,9 @@ unsafe fn output_slot(base: usize, signal: *const HapticSignal) -> Option<*mut *
 // SAFETY: only a vacant backend on the verified owner. The native lookup
 // returns a retained row through arm64's indirect result register. The client
 // releases all three handles and frees the block in its own destructor.
-unsafe fn install(base: usize, slot: *mut *mut HapticBackend) {
+unsafe fn install(image: &Layout, haptics: &Haptics, slot: *mut *mut HapticBackend) {
     unsafe {
-        let registry: unsafe extern "C" fn() -> usize = mem::transmute(base + RESOURCES);
+        let registry: unsafe extern "C" fn() -> usize = mem::transmute(haptics.resources);
         let load: unsafe extern "C" fn(
             usize,
             usize,
@@ -89,20 +96,20 @@ unsafe fn install(base: usize, slot: *mut *mut HapticBackend) {
             usize,
             usize,
             bool,
-        ) -> usize = mem::transmute(base + HAPTIC_TABLE);
+        ) -> usize = mem::transmute(haptics.haptic_table);
         let find: unsafe extern "C" fn(*const u32, usize, &usize) -> NativeResult =
-            mem::transmute(base + FIND_HAPTIC);
-        let release: unsafe extern "C" fn(usize) = mem::transmute(base + RELEASE_IMAGE);
+            mem::transmute(haptics.find_haptic);
+        let release: unsafe extern "C" fn(usize) = mem::transmute(image.release_image);
         let alloc: unsafe extern "C" fn(usize) -> *mut HapticBackend =
-            mem::transmute(base + ALLOCATE);
-        let path = [base + HAPTIC_PATH, HAPTIC_PATH_LEN];
+            mem::transmute(image.allocate);
+        let path = [haptics.haptic_path, HAPTIC_PATH_LEN];
         let table = load(
             registry(),
             path[0],
             path[1],
             &path,
-            base + HAPTIC_LOADERS[0],
-            base + HAPTIC_LOADERS[1],
+            haptics.haptic_loaders[0],
+            haptics.haptic_loaders[1],
             true,
         );
         if table == 0 {
@@ -165,13 +172,14 @@ unsafe fn waveform(output: &mut Output, path: *const u32) -> Option<&Wave> {
         if output.waves.contains_key(name) {
             return output.waves.get(name);
         }
-        let filesystem: unsafe extern "C" fn() -> usize = mem::transmute(output.base + FILE_SYSTEM);
+        let image = crate::layout::LAYOUT.get()?;
+        let haptics = image.haptics.as_ref()?;
+        let filesystem: unsafe extern "C" fn() -> usize = mem::transmute(haptics.file_system);
         let key: unsafe extern "C" fn(&mut usize, &[usize; 2]) -> usize =
-            mem::transmute(output.base + FILE_KEY);
-        let read: unsafe extern "C" fn(usize, &usize) -> Asset =
-            mem::transmute(output.base + READ_FILE);
-        let free: unsafe extern "C" fn(*mut u8) = mem::transmute(output.base + FREE_ASSET_BYTES);
-        let free_string: unsafe extern "C" fn(usize) = mem::transmute(output.base + RELEASE_LABEL);
+            mem::transmute(haptics.file_key);
+        let read: unsafe extern "C" fn(usize, &usize) -> Asset = mem::transmute(haptics.read_file);
+        let free: unsafe extern "C" fn(*mut u8) = mem::transmute(haptics.free_asset_bytes);
+        let free_string: unsafe extern "C" fn(usize) = mem::transmute(image.release_label);
         let mut hash = 0;
         key(&mut hash, &[path as usize, len]);
         let file = read(filesystem(), &hash);
@@ -206,7 +214,7 @@ unsafe extern "C" fn play(_: usize, event: *const Effect, params: *const HapticP
             return;
         };
         let output = &mut session.haptics;
-        if output.base == 0 {
+        if !output.active {
             return;
         }
         unsafe {
@@ -276,8 +284,14 @@ mod tests {
 
     #[test]
     fn require_the_native_listener_and_owner() {
+        let image = Haptics {
+            haptic_owner_methods: 1,
+            haptic_methods: 2,
+            play_haptic: 3,
+            ..Haptics::default()
+        };
         let mut owner = [0usize; HAPTIC_BACKEND_OFFSET / mem::size_of::<usize>() + 1];
-        owner[0] = HAPTIC_OWNER_METHODS;
+        owner[0] = image.haptic_owner_methods;
         let owner = owner.as_mut_ptr();
         // SAFETY: synthetic inline signal with space for the owner and device slot.
         unsafe {
@@ -285,23 +299,23 @@ mod tests {
                 dispatch: 0,
                 first: ptr::null(),
                 inline: HapticListener {
-                    methods: HAPTIC_METHODS,
+                    methods: image.haptic_methods,
                     owner: owner as usize,
-                    callback: PLAY_HAPTIC,
+                    callback: image.play_haptic,
                     adjustment: 0,
                 },
             };
-            assert!(output_slot(0, &signal).is_none());
+            assert!(output_slot(&image, &signal).is_none());
             signal.first = &raw const signal.inline;
             assert_eq!(
-                output_slot(0, &signal),
+                output_slot(&image, &signal),
                 Some(owner.byte_add(HAPTIC_BACKEND_OFFSET).cast())
             );
             signal.inline.callback = 0;
-            assert!(output_slot(0, &signal).is_none());
-            signal.inline.callback = PLAY_HAPTIC;
+            assert!(output_slot(&image, &signal).is_none());
+            signal.inline.callback = image.play_haptic;
             owner.write(0);
-            assert!(output_slot(0, &signal).is_none());
+            assert!(output_slot(&image, &signal).is_none());
         }
     }
 }

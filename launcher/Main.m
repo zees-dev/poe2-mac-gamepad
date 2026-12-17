@@ -479,7 +479,7 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
 @interface PGLauncherApp : NSObject <NSApplicationDelegate, NSTextFieldDelegate>
 @property NSUserDefaults *defaults;
 @property NSWindow *window;
-@property NSTextField *pathField, *gameStatusLabel, *controllerStatusLabel, *buildLabel;
+@property NSTextField *pathField, *gameStatusLabel, *controllerStatusLabel;
 @property NSImageView *gameIcon, *controllerIcon;
 @property NSButton *chooseButton, *useDefaultButton, *playButton, *directLaunchCheckbox;
 @property PGStatusBadge *gameBadge;
@@ -572,15 +572,6 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
     AddSubviews(_gameBadge, @[_gameIcon]);
 
     _gameStatusLabel = WrappingLabel(@"Checking the game…", 12.0, NSFontWeightSemibold, RGB(0xF4EFE6, 1));
-    _buildLabel = [NSTextField labelWithString:@"Build " POE_BUILD];
-    _buildLabel.font = [NSFont monospacedSystemFontOfSize:10.0 weight:NSFontWeightMedium];
-    _buildLabel.textColor = RGB(0xA5B7B0, 1);
-    _buildLabel.hidden = YES;
-
-    NSStackView *gameText = [NSStackView stackViewWithViews:@[_gameStatusLabel, _buildLabel]];
-    gameText.orientation = NSUserInterfaceLayoutOrientationVertical;
-    gameText.alignment = NSLayoutAttributeLeading;
-    gameText.spacing = 2;
 
     PGHairlineView *statusRule = [PGHairlineView new];
 
@@ -588,7 +579,7 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
     _controllerIcon.imageScaling = NSImageScaleProportionallyDown;
     _controllerStatusLabel = WrappingLabel(@"", 11.0, NSFontWeightRegular, RGB(0xABA6BC, 1));
 
-    AddSubviews(statusCard, @[_gameBadge, gameText, statusRule, _controllerIcon, _controllerStatusLabel]);
+    AddSubviews(statusCard, @[_gameBadge, _gameStatusLabel, statusRule, _controllerIcon, _controllerStatusLabel]);
     AddSubviews(sidebar, @[icon, name, subtitle, statusCard]);
 
     NSTextField *locLabel = [NSTextField labelWithString:@"Game location"];
@@ -719,12 +710,11 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
         [_gameIcon.widthAnchor constraintEqualToConstant:20],
         [_gameIcon.heightAnchor constraintEqualToConstant:20],
 
-        [gameText.leadingAnchor constraintEqualToAnchor:_gameBadge.trailingAnchor constant:7],
-        [gameText.trailingAnchor constraintEqualToAnchor:statusCard.trailingAnchor constant:-12],
-        [gameText.topAnchor constraintEqualToAnchor:statusCard.topAnchor constant:19],
-        [_gameStatusLabel.widthAnchor constraintEqualToAnchor:gameText.widthAnchor],
+        [_gameStatusLabel.leadingAnchor constraintEqualToAnchor:_gameBadge.trailingAnchor constant:7],
+        [_gameStatusLabel.trailingAnchor constraintEqualToAnchor:statusCard.trailingAnchor constant:-12],
+        [_gameStatusLabel.topAnchor constraintEqualToAnchor:statusCard.topAnchor constant:24],
 
-        [statusRule.topAnchor constraintGreaterThanOrEqualToAnchor:gameText.bottomAnchor constant:15],
+        [statusRule.topAnchor constraintGreaterThanOrEqualToAnchor:_gameStatusLabel.bottomAnchor constant:15],
         [statusRule.topAnchor constraintGreaterThanOrEqualToAnchor:_gameBadge.bottomAnchor constant:16],
         [statusRule.leadingAnchor constraintEqualToAnchor:statusCard.leadingAnchor constant:11],
         [statusRule.trailingAnchor constraintEqualToAnchor:statusCard.trailingAnchor constant:-11],
@@ -842,7 +832,6 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
                                               weight:ready ? NSFontWeightSemibold : NSFontWeightRegular];
     _gameStatusLabel.textColor = RGB(0xF4EFE6, 1);
     _gameStatusLabel.stringValue = text;
-    _buildLabel.hidden = !ready;
 
     NSColor *glyph = ready ? RGB(0x081C12, 1) : NSColor.whiteColor;
     if ([name isEqual:@"exclamationmark.triangle.fill"]) glyph = RGB(0x1B1105, 1);

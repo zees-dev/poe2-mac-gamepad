@@ -1,5 +1,6 @@
 //! The game's input jobs can call these methods concurrently with the frame
 //! thread. Publish the device, glyph family and controls together, by value.
+use crate::layout::Layout;
 use crate::{pad::PadState, patch::*};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
@@ -50,7 +51,7 @@ impl Frame {
     }
 }
 
-type Methods = [usize; PROVIDER_STUBS.len()];
+type Methods = [usize; PROVIDER_SLOTS];
 type Allocate = unsafe extern "C" fn(usize) -> *mut u32;
 struct Provider {
     methods: Methods,
@@ -70,25 +71,25 @@ pub(crate) fn publish(frame: Frame) {
 
 // SAFETY: only call on the verified main image once its manager is ready.
 // The first word of the live device is an aligned method-table pointer.
-pub(crate) unsafe fn install(base: usize) -> bool {
+pub(crate) unsafe fn install(image: &Layout) -> bool {
     // SAFETY: only the known arm64 client has these slots and allocator ABI.
     unsafe {
-        let expected = &*((base + EMPTY_METHODS) as *const Methods);
-        let device = ((base + MANAGER + DEVICE_OFFSET) as *const *mut usize).read();
-        let allocate = std::mem::transmute::<usize, Allocate>(base + ALLOCATE);
-        attach(base, expected, device, allocate)
+        let expected = &*((image.empty_methods) as *const Methods);
+        let device = ((image.manager + DEVICE_OFFSET) as *const *mut usize).read();
+        let allocate = std::mem::transmute::<usize, Allocate>(image.allocate);
+        attach(&image.provider_stubs, expected, device, allocate)
     }
 }
 
 // SAFETY: device is null or points to a live, aligned table pointer, and
 // allocate remains valid for as long as the client can call the provider.
-unsafe fn attach(base: usize, expected: &Methods, device: *mut usize, allocate: Allocate) -> bool {
-    if device.is_null()
-        || !expected
-            .iter()
-            .zip(PROVIDER_STUBS)
-            .all(|(&ptr, offset)| ptr == base + offset)
-    {
+unsafe fn attach(
+    stubs: &Methods,
+    expected: &Methods,
+    device: *mut usize,
+    allocate: Allocate,
+) -> bool {
+    if device.is_null() || expected != stubs {
         return false;
     }
     let old = expected.as_ptr() as usize;
@@ -193,18 +194,18 @@ mod tests {
         unsafe extern "C" fn allocate(_: usize) -> *mut u32 {
             Box::into_raw(Box::new(0))
         }
-        let methods = PROVIDER_STUBS;
+        let methods = [1; PROVIDER_SLOTS];
         let mut foreign = methods;
         foreign[ART_SLOT] += 1;
         let mut slot = foreign.as_ptr() as usize;
         // SAFETY: the simulated device is a stack slot, the allocator is static.
         unsafe {
-            assert!(!attach(0, &methods, std::ptr::null_mut(), allocate));
-            assert!(!attach(0, &foreign, &mut slot, allocate));
-            assert!(!attach(0, &methods, &mut slot, allocate));
+            assert!(!attach(&methods, &methods, std::ptr::null_mut(), allocate));
+            assert!(!attach(&methods, &foreign, &mut slot, allocate));
+            assert!(!attach(&methods, &methods, &mut slot, allocate));
             assert_eq!(slot, foreign.as_ptr() as usize);
             slot = methods.as_ptr() as usize;
-            assert!(attach(0, &methods, &mut slot, allocate));
+            assert!(attach(&methods, &methods, &mut slot, allocate));
             assert_ne!(slot, methods.as_ptr() as usize);
         }
         // SAFETY: attach installed a process-lifetime table on the test device.

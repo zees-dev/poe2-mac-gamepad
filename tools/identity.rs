@@ -13,12 +13,8 @@ fn main() {
         POE_NAME,
         POE_BUNDLE,
         POE_TEAM,
-        POE_BUILD,
-        POE_UUID,
-        POE_SHA256,
         POE_BRIDGE,
         POE_TICK,
-        POE_ENCODING,
-        UPDATE_CLIENT
+        POE_ENCODING
     );
 }

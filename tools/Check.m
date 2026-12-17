@@ -1,4 +1,4 @@
-// Read-only client check. Share the launcher's path, signing and hash policy.
+// Read-only client check. Share the launcher's path, signing and arm64 policy.
 #import "Game.h"
 #import "Patch.h"
 

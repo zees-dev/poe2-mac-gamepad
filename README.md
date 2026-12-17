@@ -14,7 +14,7 @@ PoE 2 Gamepad enables the controller support already built into Path of Exile 2 
 
 ## Getting started
 
-Install the native Mac client from Grinding Gear Games. Each release supports a specific game version. The Steam version is unsupported.
+Install the native Mac client from Grinding Gear Games. The Steam version is unsupported.
 
 Quit the game and open the `.dmg` from the [latest release](https://github.com/zees-dev/poe2-mac-gamepad/releases/latest). Drag **PoE 2 Gamepad** to **Applications**, then eject the disk image. For v0.3.0 and earlier, unzip the download and drag the app to **Applications**.
 
@@ -43,7 +43,7 @@ Open **Path of Exile 2** to play as usual. Open **PoE 2 Gamepad** to play the sa
 
 ### How the library loads
 
-[The launcher](launcher/Game.m) checks the game’s signature and version, then starts its original executable directly through macOS (`NSTask`). It sets `DYLD_INSERT_LIBRARIES` for that launch only. This tells macOS to load `Contents/Frameworks/PoE2Gamepad.dylib` from the launcher into the game. The launcher then quits. It never asks for your login or installs a background service.
+[The launcher](launcher/Game.m) checks the game’s signature and Apple Silicon support, then starts its original executable directly through macOS (`NSTask`). It sets `DYLD_INSERT_LIBRARIES` for that launch only. This tells macOS to load `Contents/Frameworks/PoE2Gamepad.dylib` from the launcher into the game. The launcher then quits. It never asks for your login or installs a background service.
 
 The packaged app uses no shell. For the default installation, developers can run `make && ./play` from the project root. The [play script](play) sets `$lib` to the library you built and `$exe` to the verified game executable. It changes to the game’s installation folder and runs this command.
 
@@ -55,7 +55,7 @@ The [Mac adapter](src/Pad.m) reads your controller through Apple’s Game Contro
 
 ### Updates and removal
 
-Update the game through the official launcher as usual. If the add-on doesn’t support the new version yet, you can still play through the official launcher. To update or remove the add-on, quit the game and replace or delete **PoE 2 Gamepad.app**. The game saves progress, settings and button assignments as usual.
+Update the game through the official launcher as usual. The add-on finds the game’s controller interfaces at launch. If an update moves them, controller support can keep working. If it can’t identify them safely, the game opens with its normal controls. To update or remove the add-on, quit the game and replace or delete **PoE 2 Gamepad.app**. The game saves progress, settings and button assignments as usual.
 
 ## In the game
 
@@ -109,7 +109,7 @@ We tested one physical controller in several modes and simulated additional cont
 
 - Disconnecting the active controller during play can return you to login. With detection on, press a key. Otherwise, select **WASD** or **Click to Move**. Wait for the keyboard layout before disconnecting.
 - Open menus can retain the previous button prompts until refreshed. Very short presses can be missed.
-- In v0.4.0, bound skills and Dodge Roll can highlight without activating. We confirmed both actions in a test build with a GameSir Tarantula Pro in DualShock 4 mode. Other profiles have automated coverage only for this fix.
+- We confirmed bound skills and Dodge Roll in an earlier gameplay test with a GameSir Tarantula Pro in DualShock 4 mode. Other profiles have automated coverage only for these actions.
 - Automatic switching was tested in pre-login Options. Switching during gameplay and physical Xbox hardware remain untested. Two test sessions crashed on exit after visiting Credits. The cause is unknown.
 
 ## Build from source

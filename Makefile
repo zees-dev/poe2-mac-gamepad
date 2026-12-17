@@ -43,7 +43,7 @@ test: $(OUT)/pad-tests $(OUT)/smoke $(OUT)/haptics-tests
 $(OUT)/check-client: tools/Check.m launcher/Game.m launcher/Game.h $(PATCH) | $(OUT)
 	$(CC) $(APP_FLAGS) $(filter %.m,$^) -o $@
 patch-check:
-	@tools/verify-client "$${GAME_APP:-}"
+	@exe=$$(tools/verify-client "$${GAME_APP:-}") && GAME_EXECUTABLE="$$exe" cargo test --release --locked --offline --lib layout::installed_interfaces -- --ignored
 	@$(MAKE) -s test
 
 $(LAUNCHER)/Gamepad.icns: launcher/Icon.svg tools/build-icon | $(LAUNCHER)
@@ -63,4 +63,5 @@ launcher-check: $(LAUNCHER)/PoE2GamepadLauncher $(LAUNCHER)/Gamepad.icns $(LAUNC
 	$(LAUNCHER)/ui-tests
 release-tag-check:
 	tests/release-tag.sh
+	tests/release-workflow.sh
 check: all test launcher-check release-tag-check

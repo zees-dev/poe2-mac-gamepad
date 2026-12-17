@@ -65,10 +65,25 @@ static void TestBadPaths(void) {
     // Unsigned look-alike with GGG's identifier and executable name.
     NSString *fake = In(@"Fake/Path of Exile 2.app");
     [fm createDirectoryAtPath:[fake stringByAppendingPathComponent:@"Contents/MacOS"] withIntermediateDirectories:YES attributes:nil error:NULL];
-    [@{@"CFBundleIdentifier": @POE_BUNDLE, @"CFBundleExecutable": @"Path of Exile 2", @"CFBundleVersion": @POE_BUILD}
+    [@{@"CFBundleIdentifier": @POE_BUNDLE, @"CFBundleExecutable": @"Path of Exile 2", @"CFBundleVersion": @"1"}
         writeToFile:[fake stringByAppendingPathComponent:@"Contents/Info.plist"] atomically:YES];
     [fm copyItemAtPath:@"/usr/bin/true" toPath:[fake stringByAppendingPathComponent:@"Contents/MacOS/Path of Exile 2"] error:NULL];
     CHECK(Says(PGCheckGame(In(@"Fake"), NULL), @"verify the signed game"));
+}
+
+static void TestArchAndArchive(void) {
+    CHECK(HasArm64(NSBundle.mainBundle.executablePath));
+    CHECK(!HasArm64(In(@"File/Path of Exile 2.app")));
+
+    NSString *archiveApp = In(@"Archive/Path of Exile 2.app");
+    NSString *archiveFile = In(@"Archive/Content.ggpk");
+    [fm createDirectoryAtPath:archiveApp withIntermediateDirectories:YES attributes:nil error:NULL];
+    CHECK(!HasContentArchive(archiveApp));
+    [fm createDirectoryAtPath:archiveFile withIntermediateDirectories:NO attributes:nil error:NULL];
+    CHECK(!HasContentArchive(archiveApp));
+    CHECK([fm removeItemAtPath:archiveFile error:NULL]);
+    CHECK([NSData.data writeToFile:archiveFile atomically:NO]);
+    CHECK(HasContentArchive(archiveApp));
 }
 
 static void TestInstalled(void) {
@@ -94,6 +109,14 @@ static void TestInstalled(void) {
     CHECK([info writeToFile:plist atomically:YES]);
     CHECK(Says(PGCheckGame(In(@"Edited"), NULL), @"verify the signed game"));
 
+    NSString *tampered = [Clone(installed, In(@"Tampered/Path of Exile 2.app")) stringByAppendingPathComponent:@"Contents/MacOS/Path of Exile 2"];
+    NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:tampered];
+    CHECK(handle != nil);
+    [handle seekToEndOfFile];
+    [handle writeData:[NSData dataWithBytes:"x" length:1]];
+    [handle closeFile];
+    CHECK(Says(PGCheckGame(In(@"Tampered"), NULL), @"verify the signed game"));
+
     NSString *exe = [Clone(installed, In(@"Escape/Path of Exile 2.app")) stringByAppendingPathComponent:@"Contents/MacOS/Path of Exile 2"];
     CHECK([fm removeItemAtPath:exe error:NULL]);
     CHECK([fm createSymbolicLinkAtPath:exe withDestinationPath:[installed stringByAppendingPathComponent:@"Contents/MacOS/Path of Exile 2"] error:NULL]);
@@ -103,13 +126,19 @@ static void TestInstalled(void) {
         puts("SKIP: no bootstrapper in /Applications");
         return;
     }
-    NSString *build = [NSDictionary dictionaryWithContentsOfFile:[boot stringByAppendingPathComponent:@"Contents/Info.plist"]][@"CFBundleVersion"];
-    NSString *message = PGCheckGame(@"/Applications", NULL);
-    CHECK(Says(message, @"bootstrapper") && Says(message, @"Use Default"));
-    // A genuine GGG build other than the supported one, outside /Applications.
-    CHECK(Clone(boot, In(@"Other Build/Path of Exile 2.app")) != nil);
-    message = PGCheckGame(In(@"Other Build"), NULL);
-    CHECK(Says(message, @"Unsupported game build") && Says(message, build) && Says(message, @POE_BUILD));
+    if (!HasContentArchive(boot)) {
+        NSString *message = PGCheckGame(@"/Applications", NULL);
+        CHECK(Says(message, @"bootstrapper") && Says(message, @"Use Default"));
+        [fm createSymbolicLinkAtPath:In(@"BootLink.app") withDestinationPath:boot error:NULL];
+        CHECK(Says(PGCheckGame(In(@"BootLink.app"), NULL), @"bootstrapper"));
+    } else {
+        CHECK(PGCheckGame(@"/Applications", NULL) == nil);
+    }
+    // A genuine GGG copy outside /Applications is accepted independent of CFBundleVersion.
+    NSString *other = Clone(boot, In(@"Other Build/Path of Exile 2.app"));
+    CHECK(other != nil);
+    app = nil;
+    CHECK(PGCheckGame(In(@"Other Build"), &app) == nil && [app isEqualToString:other]);
 }
 
 static void TestRunning(void) {
@@ -194,6 +223,7 @@ int main(int argc, const char *argv[]) {
         root = Real(root);
         TestPaths();
         TestBadPaths();
+        TestArchAndArchive();
         TestInstalled();
         TestRunning();
         TestLauncher();

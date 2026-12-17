@@ -2,24 +2,24 @@
 
 Run `make patch-check` from this checkout. For a custom install use `make patch-check GAME_APP="/path/to/Path of Exile 2.app"`. This reads the game without opening it, signing in or changing any files in the installation.
 
-- **Verified known build** means the native Mac client’s identity, developer signature, build, executable hash and arm64 UUID match. The command then runs the simulated controller smoke tests.
-- **Incompatible or unverified** means stop and use the official launcher. A changed executable, bad signature or the updater in Applications can cause this.
-- **Missing** means the game was not found. Check the installation or pass its folder.
+The launcher checks the path, GGG signature and Apple Silicon support. The offline check also looks for the controller and vibration interfaces in the installed arm64 executable and runs simulated controller tests. A failure here never prevents the launcher from opening a verified game.
 
 ## Maintaining the add-on
 
-[**src/patch.rs**](../src/patch.rs) is the source of truth. Edit the game identity, frame method, provider table, input mapping, player and mode values, HUD and picker fields and native layouts there. Make generates `.build/Patch.h` for Objective-C and packaging. Never edit the generated copy.
+[Bridge.m](../src/Bridge.m) checks the live Objective-C frame method and calls the Rust resolver before installing any hooks. [image.rs](../src/image.rs) reads Mach-O sections and function boundaries. It compares arm64 instruction patterns with branch targets and page-relative addresses masked so the linker can move code and data. [layout.rs](../src/layout.rs) follows calls and data references from unique matches, checks method tables and resolves the addresses for this process. These checks depend on the compiler’s output. Even a compatible change can require a new pattern.
 
-For a new signed client, verify each address, call signature, layout and callback slot against that version before changing the identity. Check [game.rs](../src/game.rs), [provider.rs](../src/provider.rs) and [settings.rs](../src/settings.rs) if the ABI changed. The native bridge checks the loaded image and update method, and Rust checks the original provider table before switching it.
+If a required input match is missing or ambiguous, leave the client alone. If only vibration fails to match, keep input available. Never replace a native provider. [provider.rs](../src/provider.rs) rechecks the live device against the empty table before installing. [patch.rs](../src/patch.rs) holds object fields, calling conventions, input mapping and the Apple identifiers used to generate `.build/Patch.h`.
 
-Check the client object, its method table and the keyboard return method in `src/patch.rs`. The game checks whether it can switch and restores its last keyboard mode. Test both directions with **Auto Input Method Detection** on and off, including after manually choosing WASD.
+When a match fails, inspect the changed function, callers, field offsets and ownership before updating its pattern. Retest against prior layouts. The offline check cannot verify the live frame method, device ownership or gameplay.
 
-On build 334252 the Mac preference reader always returns a keyboard layout. The game treats a mismatch with the controller HUD as an unfinished layout change and drops bound actions. [settings.rs](../src/settings.rs) temporarily clears the state’s preference pointer during the primary controller update. Retire this adjustment when the game uses the live layout.
+Check keyboard return in [settings.rs](../src/settings.rs). The game checks whether it can switch and restores its last keyboard mode. Test both directions with **Auto Input Method Detection** on and off, including after manually choosing WASD.
 
-Recheck these image offsets on each build. Stop if ownership or scheduling changes.
+The Mac preference reader always returns a keyboard layout. The game treats a mismatch with the controller HUD as an unfinished layout change and drops bound actions. [settings.rs](../src/settings.rs) temporarily clears the state’s preference pointer during the primary controller update. Retire this adjustment when the game uses the live layout.
 
-- The main-thread player input job (`0x1a38100`) calls handler slot 20 (`0x83d338`). Preserve the two C++ header words and the other 39 slots. The only in-game state reader of `+0x4b0` found in the controller call graph was the layout check (`0x193f5a0`), which accepts a missing preference. The handler reads bindings separately at `+0x3e0`.
-- The keyboard and mouse listener (`0x193ee74`) requires a valid pointer. AppKit dispatches those events synchronously through the state’s window handler (`0x1945278`), UI (`0x392bcf0`) and world signal (`0x1e06590`). Keep this path, state transitions and the layout tick (`0x19414e0`) outside the controller call. We found no competing reader in the neighboring input jobs. Static analysis cannot resolve every indirect call.
+Recheck these assumptions when changing the input path. Stop if ownership or scheduling changes.
+
+- The main-thread player input job calls handler slot 20. Preserve the two C++ header words and the other 39 slots. The only in-game state reader of `+0x4b0` found in the controller call graph was the layout check, which accepts a missing preference. The handler reads bindings separately at `+0x3e0`.
+- The keyboard and mouse listener requires a valid pointer. AppKit dispatches those events synchronously through the state’s window handler, UI and world signal. Keep this path, state transitions and the layout tick outside the controller call. We found no competing reader in the neighboring input jobs. Static analysis cannot resolve every indirect call.
 
 In an authorized gameplay session, have the player test Dodge Roll while moving, an assigned skill on each usable bar, interaction, and the shoulder and trigger bindings. Confirm the character acts or a resource changes. A highlighted slot, working inventory or flask use alone cannot prove skill execution. Repeat after a zone change and a keyboard round trip. Record the physical profile separately from simulated coverage.
 
@@ -27,4 +27,4 @@ For [vibration](../src/haptics.rs), verify the listener owner, vacant output slo
 
 Replay the effect table with a recording device in Options. Check both handles, default output, loop updates and stops, the game’s category settings and clean shutdown. Test live gameplay and physical vibration separately.
 
-A matching hash alone cannot validate those assumptions. Even a passing offline check cannot prove that the new game handles input correctly. Before declaring support, confirm the input picker, prompts, gameplay HUD, pause menu and keyboard return in an authorized session. Keep unknown versions blocked until verified.
+Before claiming gameplay support, confirm the input picker, prompts, gameplay HUD, pause menu and keyboard return in an authorized session.

@@ -1,4 +1,5 @@
 //! Only the main-thread update and the picker listener change session state.
+use crate::layout::Layout;
 use crate::{
     haptics, pad,
     patch::*,
@@ -14,7 +15,7 @@ use std::{
 // Bound only after the native adapter verifies the arm64 image and entry point.
 // The slot manager is owned by the game. Never retain returned settings objects.
 struct Game {
-    base: usize,
+    players: usize,
     mode: extern "C" fn() -> i32,
     set: extern "C" fn(i32),
     assigned: extern "C" fn(usize, usize) -> u64,
@@ -24,19 +25,19 @@ struct Game {
 }
 
 impl Game {
-    unsafe fn bind(base: usize) -> Self {
+    unsafe fn bind(image: &Layout) -> Self {
         // SAFETY: this private constructor pairs each verified image address
         // with the corresponding C ABI function type for the process lifetime.
         unsafe {
             use std::mem::transmute;
             Self {
-                base,
-                mode: transmute::<usize, extern "C" fn() -> i32>(base + CURRENT_MODE),
-                set: transmute::<usize, extern "C" fn(i32)>(base + SET_MODE),
-                assigned: transmute::<usize, extern "C" fn(usize, usize) -> u64>(base + ASSIGNED),
-                assign: transmute::<usize, extern "C" fn(usize, usize, u64) -> bool>(base + ASSIGN),
-                settings: transmute::<usize, extern "C" fn() -> usize>(base + SETTINGS),
-                auto: transmute::<usize, extern "C" fn(usize) -> bool>(base + AUTO_SWITCH),
+                players: image.players,
+                mode: transmute::<usize, extern "C" fn() -> i32>(image.current_mode),
+                set: transmute::<usize, extern "C" fn(i32)>(image.set_mode),
+                assigned: transmute::<usize, extern "C" fn(usize, usize) -> u64>(image.assigned),
+                assign: transmute::<usize, extern "C" fn(usize, usize, u64) -> bool>(image.assign),
+                settings: transmute::<usize, extern "C" fn() -> usize>(image.settings),
+                auto: transmute::<usize, extern "C" fn(usize) -> bool>(image.auto_switch),
             }
         }
     }
@@ -50,7 +51,7 @@ impl Game {
         if !matches!(mode, MOUSE | WASD | CONTROLLER) {
             return;
         }
-        let players = self.base + PLAYERS;
+        let players = self.players;
         let slot = (self.assigned)(players, PLAYER);
         if slot & PRESENT == 0 || slot as u32 != device {
             // Repeating Controller would leave the previous pad's prompts live.
@@ -90,18 +91,18 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    pub(crate) unsafe fn tick(&mut self, base: usize, focused: bool, key_pressed: bool) {
+    pub(crate) unsafe fn tick(&mut self, image: &Layout, focused: bool, key_pressed: bool) {
         // SAFETY: the two initialization bytes are in the verified image.
         // Acquire pairs with the client's publication of the managers.
         let ready = |offset: usize| unsafe {
-            AtomicU8::from_ptr((base + offset) as *mut u8).load(Ordering::Acquire) & READY != 0
+            AtomicU8::from_ptr(offset as *mut u8).load(Ordering::Acquire) & READY != 0
         };
-        if self.stopped || !ready(MANAGER_READY) {
+        if self.stopped || !ready(image.manager_ready) {
             return;
         }
         if self.installed.is_none() {
             // SAFETY: the image was verified and the manager is initialized.
-            if !unsafe { provider::install(base) } {
+            if !unsafe { provider::install(image) } {
                 self.stopped = true;
                 let _ = writeln!(
                     stderr(),
@@ -109,7 +110,7 @@ impl Session {
                 );
                 return;
             }
-            self.installed = Some(unsafe { Game::bind(base) });
+            self.installed = Some(unsafe { Game::bind(image) });
             let _ = writeln!(stderr(), "[poe2-gamepad] native input provider ready");
         }
         let Some(game) = &self.installed else { return };
@@ -130,26 +131,26 @@ impl Session {
             let family = state.family;
             let _ = writeln!(stderr(), "[poe2-gamepad] {status}, family={family}");
         }
-        if ready(PLAYERS_READY) {
+        if ready(image.players_ready) {
             let auto = || (game.auto)((game.settings)());
             if matches!(choice, MOUSE | WASD) {
-                (game.assign)(base + PLAYERS, PLAYER, 0);
+                (game.assign)(image.players, PLAYER, 0);
                 game.set_mode(choice);
             } else if wants_pad(choice, mode, self.previous, now, auto) {
                 game.select(mode, self.last_keyboard, now.device);
             } else if focused && key_pressed && mode == CONTROLLER && choice == 0 {
                 // SAFETY: verified image, main thread, both managers ready.
-                unsafe { settings::return_to_keyboard(base) };
+                unsafe { settings::return_to_keyboard(image) };
             }
             // SAFETY: both managers are ready. UI objects are used only on this tick.
             unsafe {
                 let mode = (game.mode)();
-                self.settings.sync(base, mode, now.device);
+                self.settings.sync(image, mode, now.device);
                 let active = focused && mode == CONTROLLER && state.connected && {
-                    let slot = (game.assigned)(base + PLAYERS, PLAYER);
+                    let slot = (game.assigned)(image.players, PLAYER);
                     slot & PRESENT != 0 && slot as u32 == now.device
                 };
-                self.haptics.sync(base, active);
+                self.haptics.sync(image, active);
             }
         }
         self.previous = now;

@@ -60,7 +60,7 @@ int main(void) {
         assert(app.directLaunchCheckbox.state == NSControlStateValueOn);
         [app refreshStatus];
         WaitUntil(^BOOL{ return app.playButton.enabled; });
-        assert(!app.buildLabel.hidden && [app.buildLabel.stringValue containsString:@POE_BUILD]);
+        assert([app.gameStatusLabel.stringValue isEqual:@"Ready to play"]);
         NSView *content = window.contentView;
         NSRect status = [app.gameStatusLabel convertRect:app.gameStatusLabel.bounds toView:content];
         NSRect path = [app.pathField convertRect:app.pathField.bounds toView:content];
@@ -89,7 +89,7 @@ int main(void) {
         checkError = @"Enter the full path to Path of Exile 2.app or the folder that contains it.";
         [app refreshStatus];
         WaitUntil(^BOOL{ return [app.gameStatusLabel.stringValue isEqual:checkError]; });
-        assert(!app.playButton.enabled && app.buildLabel.hidden);
+        assert(!app.playButton.enabled);
         status = [app.gameStatusLabel convertRect:app.gameStatusLabel.bounds toView:content];
         NSRect controller = [app.controllerStatusLabel convertRect:app.controllerStatusLabel.bounds toView:content];
         assert(NSContainsRect(content.bounds, status) && !NSIntersectsRect(status, controller));

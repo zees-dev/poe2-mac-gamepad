@@ -1,14 +1,8 @@
 #!/bin/sh
-# Exit 0 for the pinned client, 1 for a mismatch, 2 for a missing installation.
+# Exit 0 for a verified signed arm64 client, 1 for an incompatible or unverified client, 2 for a missing installation.
 set -eu
 cd "$(dirname "$0")/.."
 MAKEFLAGS='' make -s .build/check-client >&2 || exit 1
 exe=$(.build/check-client "${1:-}")
-uuid=$(awk -F '"' '/^#define POE_UUID / {print $2}' .build/Patch.h)
-if ! xcrun dwarfdump --uuid "$exe" | grep -Fq "UUID: $uuid (arm64)"; then
-    echo "Incompatible client. The arm64 UUID does not match." >&2
-    exit 1
-fi
-build=$(awk -F '"' '/^#define POE_BUILD / {print $2}' .build/Patch.h)
-echo "Verified known build $build of the native Mac client (identity only; controller behavior requires a smoke test)." >&2
+echo "Verified signed Apple Silicon native Mac client (launcher checks only; does not verify controller compatibility)." >&2
 printf '%s\n' "$exe"

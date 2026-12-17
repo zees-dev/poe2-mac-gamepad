@@ -560,6 +560,11 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
                                           11.0, NSFontWeightRegular, RGB(0xABA5B8, 1));
     subtitle.alignment = NSTextAlignmentCenter;
 
+    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    NSTextField *versionLabel = [NSTextField labelWithString:version.length ? [@"v" stringByAppendingString:version] : @""];
+    versionLabel.font = [NSFont monospacedDigitSystemFontOfSize:10 weight:NSFontWeightRegular];
+    versionLabel.textColor = RGB(0x89839B, 1);
+
     PGCardView *statusCard = [PGCardView new];
     statusCard.fillColor = RGB(0x0C0B14, 0.66);
     statusCard.borderColor = RGB(0x3D3854, 1);
@@ -580,7 +585,7 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
     _controllerStatusLabel = WrappingLabel(@"", 11.0, NSFontWeightRegular, RGB(0xABA6BC, 1));
 
     AddSubviews(statusCard, @[_gameBadge, _gameStatusLabel, statusRule, _controllerIcon, _controllerStatusLabel]);
-    AddSubviews(sidebar, @[icon, name, subtitle, statusCard]);
+    AddSubviews(sidebar, @[icon, name, subtitle, statusCard, versionLabel]);
 
     NSTextField *locLabel = [NSTextField labelWithString:@"Game location"];
     locLabel.font = [NSFont systemFontOfSize:14.0 weight:NSFontWeightSemibold];
@@ -699,6 +704,9 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
         [statusCard.trailingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:-17],
         [statusCard.topAnchor constraintGreaterThanOrEqualToAnchor:subtitle.bottomAnchor constant:16],
         [statusCard.bottomAnchor constraintEqualToAnchor:sidebar.bottomAnchor constant:-26],
+
+        [versionLabel.trailingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:-10],
+        [versionLabel.bottomAnchor constraintEqualToAnchor:sidebar.bottomAnchor constant:-5],
 
         [_gameBadge.leadingAnchor constraintEqualToAnchor:statusCard.leadingAnchor constant:10],
         [_gameBadge.topAnchor constraintEqualToAnchor:statusCard.topAnchor constant:20],

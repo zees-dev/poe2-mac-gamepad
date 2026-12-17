@@ -236,7 +236,6 @@ unsafe fn ready_scheme(state: *mut c_void) -> Option<u8> {
 }
 
 struct ControllerJob {
-    main_thread: std::thread::ThreadId,
     table: [usize; VTABLE_PREFIX + CONTROLLER_METHODS],
 }
 
@@ -264,10 +263,7 @@ unsafe fn install_controller_update(image: &Layout, handler: *mut c_void) {
         let job = CONTROLLER_JOB.get_or_init(|| {
             let mut table = *table;
             table[index] = update_controller as *const () as usize;
-            ControllerJob {
-                main_thread: std::thread::current().id(),
-                table,
-            }
+            ControllerJob { table }
         });
         let _ = AtomicUsize::from_ptr(handler.cast()).compare_exchange(
             original,
@@ -279,20 +275,14 @@ unsafe fn install_controller_update(image: &Layout, handler: *mut c_void) {
 }
 
 unsafe extern "C" fn update_controller(handler: *mut c_void, input: *mut c_void, dt: f32) {
-    let Some(job) = CONTROLLER_JOB.get() else {
-        return;
-    };
     let Some(image) = crate::layout::LAYOUT.get() else {
         return;
     };
-    // SAFETY: the native input job owns the handler and its enclosing
-    // state for the call. Resolve the current state anew on every update.
+    // SAFETY: the game can schedule successive input jobs on different threads.
+    // The job owns the handler for the call. Never access the main-thread session here.
     unsafe {
         let update: unsafe extern "C" fn(*mut c_void, *mut c_void, f32) =
             mem::transmute(image.controller_update);
-        if std::thread::current().id() != job.main_thread {
-            return update(handler, input, dt);
-        }
         let mode: unsafe extern "C" fn() -> i32 = mem::transmute(image.current_mode);
         let top: unsafe extern "C" fn(*mut c_void) -> bool = mem::transmute(image.is_top_state);
         let states = read_ptr(image.states as *const c_void, 0);
@@ -318,9 +308,9 @@ unsafe fn controller_frame(
     top: unsafe extern "C" fn(*mut c_void) -> bool,
     update: impl FnOnce(),
 ) {
-    // SAFETY: only the main-thread input job borrows this state for the
-    // call. The other known settings readers run outside it (docs/patches.md).
-    // Keep no Rust reference across the native callback.
+    // SAFETY: the primary input job runs once per frame. The other known
+    // preference readers run outside it (docs/patches.md). Keep no Rust
+    // reference to the slot across the native callback.
     unsafe {
         if mode != CONTROLLER
             || !in_world(image, state)
@@ -650,14 +640,29 @@ mod tests {
         let mut table = [1usize; VTABLE_PREFIX + CONTROLLER_METHODS];
         table[..2].copy_from_slice(&[17, 23]);
         let original = table[2..].as_mut_ptr() as usize;
+        extern "C" fn mode() -> i32 {
+            CONTROLLER
+        }
+        unsafe extern "C" fn update(_: *mut c_void, input: *mut c_void, _: f32) {
+            // Stand in for the native layout check. Count only accepted actions.
+            let (state, accepted) = unsafe { &mut *input.cast::<(usize, usize)>() };
+            if unsafe { read_usize(*state as *const c_void, IN_GAME_SETTINGS_OFFSET) } == 0 {
+                *accepted += 1;
+            }
+        }
+        static MANAGER: AtomicUsize = AtomicUsize::new(0);
+        let mut states = [0usize; STATES_IN_GAME_OFFSET / size_of::<usize>() + 1];
         let image = Layout {
+            states: MANAGER.as_ptr() as usize,
+            current_mode: mode as *const () as usize,
+            is_top_state: yes as *const () as usize,
             controller_handler: original,
-            controller_update: 123,
+            controller_update: update as *const () as usize,
             settings_instance: 456,
             in_game: 4,
             ..Layout::default()
         };
-        let base = &image;
+        let base = crate::layout::LAYOUT.get_or_init(|| image);
         let mut handler = original;
         let settings = base.settings_instance;
         let object = state.as_mut_ptr().cast::<c_void>();
@@ -670,6 +675,9 @@ mod tests {
         };
         // SAFETY: all mock objects cover their fields and outlive each call.
         unsafe {
+            let root = states.as_mut_ptr().cast::<c_void>();
+            write_usize(root, STATES_IN_GAME_OFFSET, object as usize);
+            MANAGER.store(root as usize, Ordering::Release);
             write_usize(object, 0, base.in_game);
             write_usize(object, IN_GAME_SETTINGS_OFFSET, settings);
             write_usize(object, IN_GAME_UI_OFFSET, ui.as_mut_ptr() as usize);
@@ -704,9 +712,23 @@ mod tests {
                     object.byte_add(IN_GAME_DELAY_OFFSET).cast::<f32>().read(),
                     HUD_REBUILD_DELAY
                 );
-                controller_frame(base, object, pad, CONTROLLER, yes, || assert!(!blocked()));
+                // Exercise the installed callback, including any checks before controller_frame.
+                // The scheduler can move the next job to a worker. Jobs never overlap.
+                let run: unsafe extern "C" fn(*mut c_void, *mut c_void, f32) =
+                    mem::transmute(installed[CONTROLLER_UPDATE_SLOT]);
+                let address = pad as usize;
+                let object_address = object as usize;
+                let invoke = move || {
+                    let mut input = (object_address, 0usize);
+                    run(address as *mut c_void, (&raw mut input).cast(), 1.0 / 60.0);
+                    input.1
+                };
+                assert_eq!(invoke(), 1);
+                assert_eq!(read_usize(object, IN_GAME_SETTINGS_OFFSET), settings);
+                assert_eq!(std::thread::spawn(invoke).join().unwrap(), 1);
                 assert_eq!(read_usize(object, IN_GAME_SETTINGS_OFFSET), settings);
             }
+            MANAGER.store(0, Ordering::Release);
             let passthrough = |mode, handler, top| {
                 let mut calls = 0;
                 controller_frame(base, object, handler, mode, top, || {

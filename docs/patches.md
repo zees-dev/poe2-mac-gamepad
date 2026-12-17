@@ -18,8 +18,10 @@ The Mac preference reader always returns a keyboard layout. The game treats a mi
 
 Recheck these assumptions when changing the input path. Stop if ownership or scheduling changes.
 
-- The main-thread player input job calls handler slot 20. Preserve the two C++ header words and the other 39 slots. The only in-game state reader of `+0x4b0` found in the controller call graph was the layout check, which accepts a missing preference. The handler reads bindings separately at `+0x3e0`.
-- The keyboard and mouse listener requires a valid pointer. AppKit dispatches those events synchronously through the state’s window handler, UI and world signal. Keep this path, state transitions and the layout tick outside the controller call. We found no competing reader in the neighboring input jobs. Static analysis cannot resolve every indirect call.
+- The player input job calls handler slot 20. The main thread and worker threads can run this same job on successive frames. A thread check here can let the skill bar highlight while the game drops the action. Preserve the two C++ header words and the other 39 slots. The only in-game state reader of `+0x4b0` found in the controller call graph was the layout check, which accepts a missing preference. The handler reads bindings separately at `+0x3e0`.
+- The job loops over the player handlers in order. The main thread waits for frame jobs before returning to AppKit. The keyboard and mouse listener requires a valid pointer. AppKit dispatches those events synchronously through the state’s window handler, UI and world signal. Keep this path, state transitions and the layout tick outside the controller call. We found no competing reader in the neighboring input jobs. Static analysis cannot resolve every indirect call.
+
+Run the installed callback on both the installing thread and a worker in tests. Check that the preference is restored after each call. A test that calls only `controller_frame` misses checks in the callback itself.
 
 In an authorized gameplay session, have the player test Dodge Roll while moving, an assigned skill on each usable bar, interaction, and the shoulder and trigger bindings. Confirm the character acts or a resource changes. A highlighted slot, working inventory or flask use alone cannot prove skill execution. Repeat after a zone change and a keyboard round trip. Record the physical profile separately from simulated coverage.
 

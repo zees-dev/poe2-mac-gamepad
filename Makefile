@@ -21,8 +21,8 @@ $(PATCH): src/patch.rs tools/identity.rs | $(OUT)
 $(CORE): Cargo.toml Cargo.lock $(wildcard src/*.rs) Makefile | $(OUT)
 	cargo rustc --locked --offline --release --lib -- --remap-path-prefix="$$(rustc --print sysroot)=/rust"
 
-$(LIB): src/Bridge.m src/Pad.m src/Pad.h $(CORE) $(PATCH) | $(OUT)
-	$(CC) $(OBJC) -framework AppKit -fvisibility=hidden -dynamiclib -Wl,-install_name,@rpath/PoE2Gamepad.dylib -Wl,-S,-dead_strip,-no_exported_symbols $(filter %.m,$^) $(CORE) -o $@
+$(LIB): src/Bridge.m src/Haptics.m src/Pad.m src/Pad.h $(CORE) $(PATCH) | $(OUT)
+	$(CC) $(OBJC) -framework AppKit -framework CoreHaptics -fvisibility=hidden -dynamiclib -Wl,-install_name,@rpath/PoE2Gamepad.dylib -Wl,-S,-dead_strip,-no_exported_symbols $(filter %.m,$^) $(CORE) -o $@
 	codesign --verify $@
 
 $(OUT)/monitor: src/Pad.m src/Pad.h tools/Monitor.m $(CORE) | $(OUT)
@@ -32,10 +32,13 @@ monitor: $(OUT)/monitor
 
 $(OUT)/pad-tests $(OUT)/smoke: src/Pad.m src/Pad.h tests/PadTests.m $(CORE) | $(OUT)
 	$(CC) $(OBJC) $(if $(filter $(OUT)/pad-tests,$@),-DPAD_TESTING) -Wl,-dead_strip $(filter %.m,$^) $(CORE) -o $@
-test: $(OUT)/pad-tests $(OUT)/smoke
+$(OUT)/haptics-tests: tests/HapticsTests.m src/Haptics.m | $(OUT)
+	$(CC) $(OBJC) -framework AppKit -framework CoreHaptics $^ -o $@
+test: $(OUT)/pad-tests $(OUT)/smoke $(OUT)/haptics-tests
 	cargo test --locked --offline --lib
 	$(OUT)/pad-tests
 	$(OUT)/smoke
+	$(OUT)/haptics-tests
 
 $(OUT)/check-client: tools/Check.m launcher/Game.m launcher/Game.h $(PATCH) | $(OUT)
 	$(CC) $(APP_FLAGS) $(filter %.m,$^) -o $@

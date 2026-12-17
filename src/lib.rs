@@ -3,10 +3,12 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod game;
+mod haptics;
 mod pad;
 pub mod patch;
 mod provider;
 mod settings;
+mod wave;
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicI32, Ordering};

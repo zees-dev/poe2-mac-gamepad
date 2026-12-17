@@ -171,6 +171,10 @@ fn read(_pad: Handle) -> Option<PadState> {
     None
 }
 
+pub(crate) fn active() -> *const c_void {
+    with(|p| p.list.first().copied().unwrap_or_default() as *const c_void)
+}
+
 /// Manual re-entry latches held controls. Automatic entry keeps the activating press.
 pub fn poll(focused: bool, manual_entry: bool) -> PadState {
     // Read outside the lock so the adapter can never re-enter it.

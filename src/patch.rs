@@ -34,6 +34,114 @@ pub(crate) const CLIENT_METHODS: usize = 0x4972a08;
 pub(crate) const KEYBOARD_METHOD_OFFSET: usize = 0x58;
 pub(crate) const RETURN_TO_KEYBOARD: usize = 0x814840;
 
+// Native haptics. The play listener identifies the owner without adding a listener.
+pub(crate) const PLAY_HAPTIC_OFFSET: usize = 0x180;
+pub(crate) const HAPTIC_METHODS: usize = 0x4975a38;
+pub(crate) const PLAY_HAPTIC: usize = 0x81adec;
+pub(crate) const HAPTIC_OWNER_METHODS: usize = 0x4972ac0;
+pub(crate) const HAPTIC_BACKEND_OFFSET: usize = 0x630;
+pub(crate) const RESOURCES: usize = 0x28ef49c;
+pub(crate) const HAPTIC_TABLE: usize = 0x867008;
+pub(crate) const HAPTIC_PATH: usize = 0x3ed9f00;
+pub(crate) const HAPTIC_PATH_LEN: usize = 29;
+pub(crate) const HAPTIC_LOADERS: [usize; 2] = [0x867000, 0x867004];
+pub(crate) const FIND_HAPTIC: usize = 0x2ab6854;
+// Three mandatory row references indexed directly by the client's health code.
+// All other events are supplied by the game through the same callbacks.
+pub(crate) const HEALTH_ROWS: [&str; 3] = [
+    "HapticsCombatLifeHeartbeat",
+    "HapticsCombatHitMedium",
+    "HapticsCombatHitBig",
+];
+pub(crate) const HAPTIC_FOLDER: &str = "Audio/Haptics/";
+pub(crate) const MAX_HAPTIC_BYTES: usize = 4 * 1024 * 1024;
+pub(crate) const FILE_SYSTEM: usize = 0x3243a60;
+pub(crate) const FILE_KEY: usize = 0x323f518;
+pub(crate) const READ_FILE: usize = 0x3248548;
+pub(crate) const FREE_ASSET_BYTES: usize = 0x331c32c;
+
+#[repr(C)]
+pub(crate) struct HapticSignal {
+    pub dispatch: usize,
+    pub first: *const HapticListener,
+    pub inline: HapticListener,
+}
+
+#[repr(C)]
+pub(crate) struct HapticListener {
+    pub methods: usize,
+    pub owner: usize,
+    pub callback: usize,
+    pub adjustment: usize,
+}
+
+#[repr(C, packed)]
+pub(crate) struct HapticRow {
+    pub id: *const u32,
+    pub path: *const u32,
+    pub priority: u32,
+    pub gain: f32,
+    pub looping: u8,
+    pub category: u32,
+    pub extra: [u8; 12],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct Effect {
+    pub row: *const HapticRow,
+    pub resource: usize,
+}
+
+#[repr(C)]
+pub(crate) struct HapticParams {
+    pub intensity: f32,
+    pub pan: f32,
+    pub reserved: u64,
+}
+
+#[repr(C)]
+pub(crate) struct OutputMethods {
+    pub destroy: extern "C" fn(usize),
+    pub delete: extern "C" fn(usize),
+    pub unused: [usize; 2],
+    pub play: unsafe extern "C" fn(usize, *const Effect, *const HapticParams),
+    pub update: unsafe extern "C" fn(usize, *const Effect, f32, f32),
+    pub stop: unsafe extern "C" fn(usize, *const Effect),
+    pub reset: extern "C" fn(usize, u32),
+}
+
+#[repr(C)]
+pub(crate) struct OutputDevice {
+    pub methods: &'static OutputMethods,
+    pub gain: f32,
+}
+
+// The game frees the outer allocation after destroying its outputs and
+// releasing the three resources. Our device lives in the same allocation.
+#[repr(C)]
+pub(crate) struct HapticBackend {
+    pub health: [Effect; 3],
+    pub outputs: [*const OutputDevice; 2],
+    pub device: OutputDevice,
+}
+
+#[repr(C)]
+pub(crate) struct Asset {
+    pub ok: u8,
+    pub begin: *mut u8,
+    pub end: *mut u8,
+    pub cap: *mut u8,
+    pub message: [mem::MaybeUninit<usize>; 3],
+}
+const _: () = {
+    use mem::{offset_of, size_of};
+    assert!(size_of::<HapticRow>() == 41 && offset_of!(HapticRow, category) == 25);
+    assert!(offset_of!(HapticBackend, outputs) == 48 && offset_of!(HapticBackend, device) == 64);
+    assert!(offset_of!(OutputMethods, play) == 32 && offset_of!(OutputMethods, reset) == 56);
+    assert!(size_of::<Asset>() == 56 && offset_of!(Asset, message) == 32);
+};
+
 pub const MOUSE: i32 = 1;
 pub const CONTROLLER: i32 = 2;
 pub const WASD: i32 = 4;

@@ -1,6 +1,6 @@
 //! Only the main-thread update and the picker listener change session state.
 use crate::{
-    pad,
+    haptics, pad,
     patch::*,
     provider::{self, Frame},
     settings::{self, Settings},
@@ -86,6 +86,7 @@ pub(crate) struct Session {
     last_keyboard: i32,
     previous: Frame,
     settings: Settings,
+    pub(crate) haptics: haptics::Output,
 }
 
 impl Session {
@@ -141,7 +142,15 @@ impl Session {
                 unsafe { settings::return_to_keyboard(base) };
             }
             // SAFETY: both managers are ready. UI objects are used only on this tick.
-            unsafe { self.settings.sync(base, (game.mode)(), now.device) };
+            unsafe {
+                let mode = (game.mode)();
+                self.settings.sync(base, mode, now.device);
+                let active = focused && mode == CONTROLLER && state.connected && {
+                    let slot = (game.assigned)(base + PLAYERS, PLAYER);
+                    slot & PRESENT != 0 && slot as u32 == now.device
+                };
+                self.haptics.sync(base, active);
+            }
         }
         self.previous = now;
     }

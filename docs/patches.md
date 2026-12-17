@@ -14,4 +14,8 @@ For a new signed client, verify each address, call signature, layout and callbac
 
 Check the client object, its method table and the keyboard return method in `src/patch.rs`. The game checks whether it can switch and restores its last keyboard mode. Test both directions with **Auto Input Method Detection** on and off, including after manually choosing WASD.
 
+For [vibration](../src/haptics.rs), verify the listener owner, vacant output slot, device callbacks, gain and teardown. The game indexes three health effects directly. Confirm the order for heartbeat, medium hit and big hit. All other effects arrive through the same output without a name list. Recheck the table layout, asset reader, allocator pairing and [waveform channels](../src/wave.rs). Keep any native output intact.
+
+Replay the effect table with a recording device in Options. Check both handles, default output, loop updates and stops, the game’s category settings and clean shutdown. Test live gameplay and physical vibration separately.
+
 A matching hash alone cannot validate those assumptions. Even a passing offline check cannot prove that the new game handles input correctly. Before declaring support, confirm the input picker, prompts, gameplay HUD, pause menu and keyboard return in an authorized session. Keep unknown versions blocked until verified.

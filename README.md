@@ -101,12 +101,14 @@ We tested one physical controller in several modes and simulated additional cont
 | Switch Pro | Xbox layout |
 | Generic Bluetooth | Xbox layout |
 
+**Vibration** is experimental. The game chooses the effects and applies your settings in **Options → Input**. The [add-on](src/haptics.rs) translates the game’s own vibration patterns for [compatible Mac controllers](src/Haptics.m). We replayed all 229 effects in the client with simulated hardware. Effects requested in keyboard mode or while the game is in the background are skipped. Physical feedback and Windows parity remain unverified.
+
 **Can a second player join?** The game may show **Connect as P2**. The current add-on sends input from one controller at a time, so switching pads transfers control of the same player. Local co-op isn’t supported yet.
 
 ### Known limits
 
 - Disconnecting the active controller during play can return you to login. With detection on, press a key. Otherwise, select **WASD** or **Click to Move**. Wait for the keyboard layout before disconnecting.
-- Open menus can retain the previous button prompts until refreshed. Very short presses can be missed. Vibration is unavailable.
+- Open menus can retain the previous button prompts until refreshed. Very short presses can be missed.
 - Automatic switching was tested in pre-login Options. Switching during gameplay, combat and physical Xbox hardware remain untested. Two test sessions crashed on exit after visiting Credits. The cause is unknown.
 
 ## Build from source

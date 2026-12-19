@@ -127,4 +127,6 @@ The app and DMG are in `dist/`. After a game update, run `make patch-check` to c
 
 [Release guide](docs/releases.md) · [Workflow](.github/workflows/release.yml) · [Release skill](.agents/skills/poe2-release/SKILL.md)
 
-Path of Exile 2 and the game visuals in these captures belong to their respective rights holders. No game client, asset archive or game artwork is bundled in the launcher.
+## License
+
+[MIT](LICENSE). Path of Exile 2 and the game visuals in these captures belong to their respective rights holders. No game client, asset archive or game artwork is bundled in the launcher.

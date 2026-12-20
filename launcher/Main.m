@@ -10,7 +10,7 @@ static NSString *const Location = @"GamePath";
 static NSString *const Direct = @"DirectLaunch";
 
 static const CGFloat WindowWidth = 640;
-static const CGFloat WindowMinHeight = 440;
+static const CGFloat WindowMinHeight = 368;
 static const CGFloat SidebarWidth = 221;
 
 static NSString *SavedPath(NSUserDefaults *prefs) {
@@ -100,13 +100,13 @@ static void DrawStar(NSPoint c, CGFloat r, uint32_t hex, CGFloat alpha) {
                       RGB(0x1D0E18, 1), 1.0, nil];
     [bg drawFromPoint:NSMakePoint(0, 0) toPoint:NSMakePoint(NSWidth(b), NSHeight(b)) options:0];
 
-    DrawRadialGlow(NSMakePoint(110, 121), 132, 132, 0x3B6EE0, 0.28);
-    DrawRadialGlow(NSMakePoint(119, 184), 124, 124, 0xC92235, 0.22);
+    DrawRadialGlow(NSMakePoint(110, 100), 132, 132, 0x3B6EE0, 0.28);
+    DrawRadialGlow(NSMakePoint(119, 163), 124, 124, 0xC92235, 0.22);
 
-    NSPoint ring = NSMakePoint(110, 126);
+    NSPoint ring = NSMakePoint(110, 105);
     NSBezierPath *axis = [NSBezierPath bezierPath];
-    [axis moveToPoint:NSMakePoint(ring.x, 34)];
-    [axis lineToPoint:NSMakePoint(ring.x, 220)];
+    [axis moveToPoint:NSMakePoint(ring.x, 13)];
+    [axis lineToPoint:NSMakePoint(ring.x, 199)];
     axis.lineWidth = 0.6;
     [RGB(0xDFC48F, 0.18) setStroke];
     [axis stroke];
@@ -125,11 +125,11 @@ static void DrawStar(NSPoint c, CGFloat r, uint32_t hex, CGFloat alpha) {
     [RGB(0x96BEFF, 0.22) setStroke];
     [outerRing stroke];
 
-    DrawStar(NSMakePoint(110, 54), 4.5, 0xFAF0D4, 0.80);
-    DrawStar(NSMakePoint(37, 105), 3.5, 0x9CC4FF, 0.68);
-    DrawStar(NSMakePoint(183, 147), 4.0, 0xFFB4AC, 0.68);
+    DrawStar(NSMakePoint(110, 33), 4.5, 0xFAF0D4, 0.80);
+    DrawStar(NSMakePoint(37, 84), 3.5, 0x9CC4FF, 0.68);
+    DrawStar(NSMakePoint(183, 126), 4.0, 0xFFB4AC, 0.68);
 
-    DrawRadialGlow(NSMakePoint(110, 126), 58, 58, 0x030208, 0.42);
+    DrawRadialGlow(NSMakePoint(110, 105), 58, 58, 0x030208, 0.42);
     [NSGraphicsContext.currentContext restoreGraphicsState];
 }
 @end
@@ -476,14 +476,381 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
     return label;
 }
 
+typedef NS_ENUM(NSInteger, PGPadIconKind) {
+    PGPadIconNone,
+    PGPadIconDualSense,
+    PGPadIconDualShock4,
+    PGPadIconXbox,
+    PGPadIconSwitchPro,
+    PGPadIconGeneric,
+};
+
+static PGPadIconKind PGPadIconKindOf(GCController *pad) {
+    GCExtendedGamepad *g = pad.extendedGamepad;
+    if (!g) return PGPadIconNone;
+    if ([g isKindOfClass:GCDualSenseGamepad.class]) return PGPadIconDualSense;
+    if ([g isKindOfClass:GCDualShockGamepad.class]) return PGPadIconDualShock4;
+    if ([g isKindOfClass:GCXboxGamepad.class]) return PGPadIconXbox;
+    NSString *category = pad.productCategory ?: @"";
+    NSString *vendor = pad.vendorName ?: @"";
+    if ([category rangeOfString:@"Switch" options:NSCaseInsensitiveSearch].location != NSNotFound ||
+        [vendor rangeOfString:@"Nintendo" options:NSCaseInsensitiveSearch].location != NSNotFound) {
+        return PGPadIconSwitchPro;
+    }
+    return PGPadIconGeneric;
+}
+
+static NSString *PGPadFamilyLabel(PGPadIconKind kind) {
+    switch (kind) {
+        case PGPadIconDualSense: return @"DualSense";
+        case PGPadIconDualShock4: return @"DualShock 4";
+        case PGPadIconXbox: return @"Xbox Controller";
+        case PGPadIconSwitchPro: return @"Switch Pro Controller";
+        case PGPadIconGeneric: return @"Controller";
+        case PGPadIconNone: return @"No controller connected";
+    }
+}
+
+static NSString *PGPadToolTip(GCController *pad, PGPadIconKind kind) {
+    NSString *vendor = [pad.vendorName stringByTrimmingCharactersInSet:
+                        NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return vendor.length ? vendor : PGPadFamilyLabel(kind);
+}
+
+static void DrawThumbstick(NSPoint c, CGFloat r, NSColor *recess, NSColor *cap) {
+    [recess setFill];
+    [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(c.x - r, c.y - r, r * 2, r * 2)] fill];
+    CGFloat inner = r * 0.54;
+    [cap setFill];
+    [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(c.x - inner, c.y - inner, inner * 2, inner * 2)] fill];
+}
+
+static void DrawDpad(NSPoint c, CGFloat arm, CGFloat thick, NSColor *color) {
+    [color setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(c.x - arm, c.y - thick * 0.5, arm * 2, thick)
+                                     xRadius:0.45 yRadius:0.45] fill];
+    [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(c.x - thick * 0.5, c.y - arm, thick, arm * 2)
+                                     xRadius:0.45 yRadius:0.45] fill];
+}
+
+static void DrawFaceDiamond(NSPoint c, CGFloat spread, CGFloat r, NSColor *color) {
+    NSPoint pts[4] = {
+        {c.x, c.y - spread}, {c.x + spread, c.y},
+        {c.x, c.y + spread}, {c.x - spread, c.y},
+    };
+    [color setFill];
+    for (int i = 0; i < 4; i++) {
+        [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(pts[i].x - r, pts[i].y - r, r * 2, r * 2)] fill];
+    }
+}
+
+typedef struct {
+    CGFloat c1x, c1y, c2x, c2y, px, py;
+} PGCubic;
+
+// Traces a symmetric silhouette on a 36x24 canvas from right half-curves starting at (topX, topY).
+static NSBezierPath *MirroredBody(CGFloat topX, CGFloat topY, const PGCubic *segs, size_t n) {
+    NSBezierPath *p = [NSBezierPath bezierPath];
+    [p moveToPoint:NSMakePoint(36.0 - topX, topY)];
+    if (topX > 18.0) [p lineToPoint:NSMakePoint(topX, topY)];
+    for (size_t i = 0; i < n; i++) {
+        [p curveToPoint:NSMakePoint(segs[i].px, segs[i].py)
+          controlPoint1:NSMakePoint(segs[i].c1x, segs[i].c1y)
+          controlPoint2:NSMakePoint(segs[i].c2x, segs[i].c2y)];
+    }
+    CGFloat lastX = segs[n - 1].px, lastY = segs[n - 1].py;
+    if (lastX > 18.0) [p lineToPoint:NSMakePoint(36.0 - lastX, lastY)];
+    for (size_t i = n; i-- > 0;) {
+        CGFloat prevX = (i == 0) ? topX : segs[i - 1].px;
+        CGFloat prevY = (i == 0) ? topY : segs[i - 1].py;
+        [p curveToPoint:NSMakePoint(36.0 - prevX, prevY)
+          controlPoint1:NSMakePoint(36.0 - segs[i].c2x, segs[i].c2y)
+          controlPoint2:NSMakePoint(36.0 - segs[i].c1x, segs[i].c1y)];
+    }
+    [p closePath];
+    return p;
+}
+
+static NSBezierPath *PadBodyPath(PGPadIconKind kind) {
+    static const PGCubic ds5[] = {
+        {27.8, 4.2, 30.1, 5.2, 31.2, 7.6},
+        {32.8, 11.2, 34.2, 16.4, 33.4, 19.6},
+        {32.8, 21.8, 31.0, 22.4, 29.8, 21.6},
+        {28.0, 20.6, 26.6, 17.6, 24.8, 16.4},
+        {22.8, 16.4, 20.6, 16.9, 18.0, 16.9},
+    };
+    static const PGCubic ds4[] = {
+        {27.2, 3.8, 30.8, 5.6, 31.6, 8.8},
+        {32.6, 12.2, 33.6, 15.8, 32.8, 18.6},
+        {32.1, 21.0, 29.7, 21.6, 28.2, 20.7},
+        {26.6, 19.8, 25.8, 17.2, 24.6, 15.8},
+        {22.6, 16.7, 20.6, 16.4, 18.0, 16.4},
+    };
+    static const PGCubic xbox[] = {
+        {24.6, 3.4, 29.6, 4.8, 31.2, 8.0},
+        {32.8, 11.4, 33.8, 15.6, 32.9, 18.8},
+        {32.1, 21.4, 30.1, 22.2, 28.4, 21.3},
+        {26.6, 20.2, 25.4, 17.6, 23.8, 16.7},
+        {22.0, 16.0, 20.0, 16.0, 18.0, 16.0},
+    };
+    static const PGCubic sw[] = {
+        {28.8, 4.2, 30.4, 5.8, 31.2, 8.6},
+        {32.1, 12.2, 32.6, 16.0, 31.8, 18.8},
+        {31.0, 21.1, 29.0, 21.4, 27.5, 20.6},
+        {25.8, 19.6, 24.9, 17.2, 23.8, 16.3},
+    };
+    static const PGCubic generic[] = {
+        {28.4, 4.8, 30.6, 6.4, 31.4, 9.2},
+        {32.3, 12.4, 32.8, 15.8, 32.0, 18.4},
+        {31.2, 20.7, 29.3, 21.2, 27.8, 20.4},
+        {26.1, 19.4, 25.2, 17.0, 24.0, 16.2},
+    };
+    switch (kind) {
+        case PGPadIconDualSense: return MirroredBody(24.4, 4.2, ds5, 5);
+        case PGPadIconDualShock4: return MirroredBody(23.8, 4.6, ds4, 5);
+        case PGPadIconXbox: return MirroredBody(18.0, 3.4, xbox, 5);
+        case PGPadIconSwitchPro: return MirroredBody(25.5, 4.2, sw, 4);
+        case PGPadIconGeneric:
+        case PGPadIconNone: return MirroredBody(25.0, 4.8, generic, 4);
+    }
+}
+
+static void DrawPadGlyph(PGPadIconKind kind, NSRect rect) {
+    NSGraphicsContext *ctx = NSGraphicsContext.currentContext;
+    [ctx saveGraphicsState];
+    NSAffineTransform *t = [NSAffineTransform transform];
+    [t translateXBy:NSMinX(rect) yBy:NSMinY(rect)];
+    [t scaleXBy:NSWidth(rect) / 36.0 yBy:NSHeight(rect) / 24.0];
+    [t concat];
+
+    NSBezierPath *body = PadBodyPath(kind);
+    if (kind == PGPadIconNone) {
+        body.lineWidth = 1.25;
+        body.lineJoinStyle = NSLineJoinStyleRound;
+        [RGB(0x8E89A3, 0.36) setStroke];
+        [body stroke];
+        DrawDpad(NSMakePoint(10.2, 10.6), 2.1, 1.05, RGB(0x8E89A3, 0.30));
+        DrawFaceDiamond(NSMakePoint(25.8, 10.6), 1.85, 0.65, RGB(0x8E89A3, 0.30));
+        [ctx restoreGraphicsState];
+        return;
+    }
+
+    DrawRadialGlow(NSMakePoint(18.0, 12.5), 18.5, 11.5, 0x45E59A, 0.12);
+
+    [ctx saveGraphicsState];
+    [body addClip];
+    NSGradient *fill = [[NSGradient alloc] initWithColorsAndLocations:
+                        RGB(0xCBE7DA, 0.88), 0.0,
+                        RGB(0x95C8B3, 0.78), 0.58,
+                        RGB(0x74A894, 0.74), 1.0, nil];
+    [fill drawFromPoint:NSMakePoint(0, 3) toPoint:NSMakePoint(0, 22) options:0];
+    [ctx restoreGraphicsState];
+
+    [RGB(0xE8FFF4, 0.28) setStroke];
+    body.lineWidth = 0.7;
+    [body stroke];
+
+    NSColor *detail = RGB(0x0E101C, 0.88);
+    NSColor *cap = RGB(0x527B6C, 0.78);
+    NSColor *accent = RGB(0x5AF0AA, 0.85);
+
+    switch (kind) {
+        case PGPadIconDualSense: {
+            NSBezierPath *tp = [NSBezierPath bezierPath];
+            [tp moveToPoint:NSMakePoint(12.2, 4.3)];
+            [tp lineToPoint:NSMakePoint(23.8, 4.3)];
+            [tp lineToPoint:NSMakePoint(22.6, 9.7)];
+            [tp lineToPoint:NSMakePoint(13.4, 9.7)];
+            [tp closePath];
+            [detail setFill];
+            [tp fill];
+
+            NSBezierPath *bar = [NSBezierPath bezierPath];
+            [bar moveToPoint:NSMakePoint(12.1, 4.6)];
+            [bar lineToPoint:NSMakePoint(13.2, 9.5)];
+            [bar moveToPoint:NSMakePoint(23.9, 4.6)];
+            [bar lineToPoint:NSMakePoint(22.8, 9.5)];
+            bar.lineWidth = 0.85;
+            bar.lineCapStyle = NSLineCapStyleRound;
+            [accent setStroke];
+            [bar stroke];
+
+            DrawDpad(NSMakePoint(7.9, 9.4), 2.15, 1.1, detail);
+            DrawFaceDiamond(NSMakePoint(28.1, 9.4), 1.85, 0.72, detail);
+            DrawThumbstick(NSMakePoint(13.3, 14.3), 2.1, detail, cap);
+            DrawThumbstick(NSMakePoint(22.7, 14.3), 2.1, detail, cap);
+            [detail setFill];
+            [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(16.9, 15.1, 2.2, 0.85) xRadius:0.4 yRadius:0.4] fill];
+            break;
+        }
+        case PGPadIconDualShock4: {
+            NSBezierPath *tp = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(12.8, 4.8, 10.4, 4.8)
+                                                               xRadius:0.8 yRadius:0.8];
+            [detail setFill];
+            [tp fill];
+
+            NSBezierPath *bar = [NSBezierPath bezierPath];
+            [bar moveToPoint:NSMakePoint(14.0, 4.7)];
+            [bar lineToPoint:NSMakePoint(22.0, 4.7)];
+            bar.lineWidth = 0.95;
+            bar.lineCapStyle = NSLineCapStyleRound;
+            [accent setStroke];
+            [bar stroke];
+
+            DrawDpad(NSMakePoint(8.3, 9.4), 2.15, 1.1, detail);
+            DrawFaceDiamond(NSMakePoint(27.7, 9.4), 1.85, 0.72, detail);
+            DrawThumbstick(NSMakePoint(13.4, 14.2), 2.1, detail, cap);
+            DrawThumbstick(NSMakePoint(22.6, 14.2), 2.1, detail, cap);
+            [detail setFill];
+            [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(17.25, 13.75, 1.5, 1.5)] fill];
+            break;
+        }
+        case PGPadIconXbox: {
+            [detail setFill];
+            [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(16.1, 5.1, 3.8, 3.8)] fill];
+            NSBezierPath *xMark = [NSBezierPath bezierPath];
+            [xMark moveToPoint:NSMakePoint(17.1, 6.1)];
+            [xMark lineToPoint:NSMakePoint(18.9, 7.9)];
+            [xMark moveToPoint:NSMakePoint(18.9, 6.1)];
+            [xMark lineToPoint:NSMakePoint(17.1, 7.9)];
+            xMark.lineWidth = 0.75;
+            xMark.lineCapStyle = NSLineCapStyleRound;
+            [accent setStroke];
+            [xMark stroke];
+
+            [detail setFill];
+            [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(14.6, 9.7, 1.2, 1.2)] fill];
+            [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(20.2, 9.7, 1.2, 1.2)] fill];
+
+            DrawThumbstick(NSMakePoint(9.1, 9.5), 2.2, detail, cap);
+            DrawDpad(NSMakePoint(13.1, 14.3), 2.05, 1.05, detail);
+            DrawThumbstick(NSMakePoint(22.9, 14.3), 2.2, detail, cap);
+            DrawFaceDiamond(NSMakePoint(26.9, 9.5), 1.85, 0.72, detail);
+            break;
+        }
+        case PGPadIconSwitchPro: {
+            [detail setFill];
+            [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(14.0, 6.7, 1.5, 0.65) xRadius:0.3 yRadius:0.3] fill];
+            DrawDpad(NSMakePoint(21.3, 7.0), 0.85, 0.55, detail);
+            [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(15.2, 10.0, 1.35, 1.35) xRadius:0.25 yRadius:0.25] fill];
+            [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(19.45, 10.0, 1.4, 1.4)] fill];
+
+            DrawThumbstick(NSMakePoint(9.3, 9.3), 2.1, detail, cap);
+            DrawDpad(NSMakePoint(13.3, 14.1), 1.95, 1.0, detail);
+            DrawThumbstick(NSMakePoint(22.7, 14.1), 2.1, detail, cap);
+            DrawFaceDiamond(NSMakePoint(26.7, 9.3), 1.8, 0.7, detail);
+            break;
+        }
+        case PGPadIconGeneric:
+        case PGPadIconNone:
+            DrawDpad(NSMakePoint(9.5, 10.4), 2.15, 1.1, detail);
+            DrawFaceDiamond(NSMakePoint(26.5, 10.4), 1.85, 0.72, detail);
+            [detail setFill];
+            [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(15.0, 10.0, 1.8, 0.9) xRadius:0.4 yRadius:0.4] fill];
+            [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(19.2, 10.0, 1.8, 0.9) xRadius:0.4 yRadius:0.4] fill];
+            break;
+    }
+
+    [ctx restoreGraphicsState];
+}
+
+static const NSUInteger MaxPadsPerRow = 4;
+static const CGFloat PadIconW = 34;
+static const CGFloat PadIconH = 23;
+static const CGFloat PadGapX = 8;
+static const CGFloat PadGapY = 6;
+
+@interface PGPadIconView : NSView
+@property (nonatomic) PGPadIconKind kind;
+@end
+@implementation PGPadIconView
+- (BOOL)isFlipped { return YES; }
+- (void)drawRect:(NSRect)dirtyRect { DrawPadGlyph(_kind, self.bounds); }
+@end
+
+@interface PGControllerTrayView : NSView
+@property (nonatomic, copy, readonly) NSArray<NSNumber *> *kinds;
+@property (nonatomic, readonly) NSArray<PGPadIconView *> *iconViews;
+@end
+@implementation PGControllerTrayView {
+    NSMutableArray<PGPadIconView *> *_icons;
+    NSArray<NSString *> *_tips;
+}
+- (BOOL)isFlipped { return YES; }
+- (NSArray<PGPadIconView *> *)iconViews { return [_icons copy] ?: @[]; }
+- (NSSize)intrinsicContentSize {
+    NSUInteger count = MAX((NSUInteger)1, _kinds.count);
+    NSUInteger rows = (count + MaxPadsPerRow - 1) / MaxPadsPerRow;
+    NSUInteger cols = MIN(count, MaxPadsPerRow);
+    return NSMakeSize(cols * PadIconW + (cols - 1) * PadGapX, rows * PadIconH + (rows - 1) * PadGapY);
+}
+- (void)addIcon:(PGPadIconKind)kind tip:(NSString *)tip {
+    PGPadIconView *v = [PGPadIconView new];
+    v.kind = kind;
+    v.toolTip = tip;
+    v.accessibilityElement = YES;
+    v.accessibilityRole = NSAccessibilityImageRole;
+    v.accessibilityLabel = tip;
+    [self addSubview:v];
+    [_icons addObject:v];
+}
+- (void)setKinds:(NSArray<NSNumber *> *)kinds tips:(NSArray<NSString *> *)tips {
+    NSArray<NSNumber *> *nextKinds = kinds ?: @[];
+    NSArray<NSString *> *nextTips = tips ?: @[];
+    if (_icons && [_kinds isEqual:nextKinds] && [_tips isEqual:nextTips]) return;
+    _kinds = [nextKinds copy];
+    _tips = [nextTips copy];
+    if (!_icons) _icons = [NSMutableArray array];
+    for (NSView *v in _icons) [v removeFromSuperview];
+    [_icons removeAllObjects];
+
+    if (_kinds.count == 0) {
+        NSString *empty = PGPadFamilyLabel(PGPadIconNone);
+        [self addIcon:PGPadIconNone tip:empty];
+        self.accessibilityLabel = empty;
+    } else {
+        NSMutableArray<NSString *> *names = [NSMutableArray arrayWithCapacity:_kinds.count];
+        for (NSUInteger i = 0; i < _kinds.count; i++) {
+            PGPadIconKind k = (PGPadIconKind)_kinds[i].integerValue;
+            NSString *tip = (i < _tips.count && _tips[i].length) ? _tips[i] : PGPadFamilyLabel(k);
+            [self addIcon:k tip:tip];
+            [names addObject:tip];
+        }
+        self.accessibilityLabel = [names componentsJoinedByString:@", "];
+    }
+    [self invalidateIntrinsicContentSize];
+    [self setNeedsLayout:YES];
+}
+- (void)layout {
+    [super layout];
+    NSUInteger count = _icons.count;
+    if (!count) return;
+    NSUInteger rows = (count + MaxPadsPerRow - 1) / MaxPadsPerRow;
+    CGFloat totalH = rows * PadIconH + (rows - 1) * PadGapY;
+    CGFloat startY = floor((NSHeight(self.bounds) - totalH) * 0.5);
+    for (NSUInteger r = 0; r < rows; r++) {
+        NSUInteger first = r * MaxPadsPerRow;
+        NSUInteger inRow = MIN(MaxPadsPerRow, count - first);
+        CGFloat rowW = inRow * PadIconW + (inRow - 1) * PadGapX;
+        CGFloat startX = floor((NSWidth(self.bounds) - rowW) * 0.5);
+        CGFloat y = startY + r * (PadIconH + PadGapY);
+        for (NSUInteger c = 0; c < inRow; c++) {
+            _icons[first + c].frame = NSMakeRect(startX + c * (PadIconW + PadGapX), y, PadIconW, PadIconH);
+        }
+    }
+}
+@end
+
 @interface PGLauncherApp : NSObject <NSApplicationDelegate, NSTextFieldDelegate>
 @property NSUserDefaults *defaults;
 @property NSWindow *window;
-@property NSTextField *pathField, *gameStatusLabel, *controllerStatusLabel;
-@property NSImageView *gameIcon, *controllerIcon;
+@property NSTextField *pathField, *gameStatusLabel;
+@property NSImageView *gameIcon;
+@property PGControllerTrayView *controllerTray;
 @property NSButton *chooseButton, *useDefaultButton, *playButton, *directLaunchCheckbox;
 @property PGStatusBadge *gameBadge;
 @property PGWorkspaceView *workspace;
+@property NSMutableArray<GCController *> *connectedControllers;
 @property dispatch_queue_t work;
 @property NSUInteger revision;
 @property BOOL optionHeld, launching;
@@ -494,6 +861,7 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
 - (instancetype)initWithDefaults:(NSUserDefaults *)defaults {
     if ((self = [super init])) {
         _defaults = defaults;
+        _connectedControllers = [NSMutableArray array];
         _work = dispatch_queue_create("io.github.zees-dev.PoE2Gamepad.check", DISPATCH_QUEUE_SERIAL);
     }
     return self;
@@ -580,11 +948,11 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
 
     PGHairlineView *statusRule = [PGHairlineView new];
 
-    _controllerIcon = [NSImageView new];
-    _controllerIcon.imageScaling = NSImageScaleProportionallyDown;
-    _controllerStatusLabel = WrappingLabel(@"", 11.0, NSFontWeightRegular, RGB(0xABA6BC, 1));
+    _controllerTray = [PGControllerTrayView new];
+    [_controllerTray setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationVertical];
+    [_controllerTray setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationVertical];
 
-    AddSubviews(statusCard, @[_gameBadge, _gameStatusLabel, statusRule, _controllerIcon, _controllerStatusLabel]);
+    AddSubviews(statusCard, @[_gameBadge, _gameStatusLabel, statusRule, _controllerTray]);
     AddSubviews(sidebar, @[icon, name, subtitle, statusCard, versionLabel]);
 
     NSTextField *locLabel = [NSTextField labelWithString:@"Game location"];
@@ -618,6 +986,7 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
                 NSForegroundColorAttributeName: RGB(0x706D84, 1),
             }];
     _pathField.stringValue = (SavedPath(_defaults) ?: PGDefaultGamePath()).stringByAbbreviatingWithTildeInPath;
+    if (@available(macOS 14.0, *)) _pathField.contentType = NSTextContentTypeURL; // keeps AutoFill off the path field
     _pathField.delegate = self;
     [_pathField setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
     pathWell.focusTarget = _pathField;
@@ -688,7 +1057,7 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
         [_workspace.bottomAnchor constraintEqualToAnchor:content.bottomAnchor],
 
         [icon.centerXAnchor constraintEqualToAnchor:sidebar.centerXAnchor],
-        [icon.topAnchor constraintEqualToAnchor:sidebar.topAnchor constant:65],
+        [icon.topAnchor constraintEqualToAnchor:sidebar.topAnchor constant:44],
         [icon.widthAnchor constraintEqualToConstant:114],
         [icon.heightAnchor constraintEqualToConstant:114],
 
@@ -702,14 +1071,14 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
 
         [statusCard.leadingAnchor constraintEqualToAnchor:sidebar.leadingAnchor constant:17],
         [statusCard.trailingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:-17],
-        [statusCard.topAnchor constraintGreaterThanOrEqualToAnchor:subtitle.bottomAnchor constant:16],
-        [statusCard.bottomAnchor constraintEqualToAnchor:sidebar.bottomAnchor constant:-26],
+        [statusCard.topAnchor constraintGreaterThanOrEqualToAnchor:subtitle.bottomAnchor constant:14],
+        [statusCard.bottomAnchor constraintEqualToAnchor:sidebar.bottomAnchor constant:-24],
 
         [versionLabel.trailingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:-10],
         [versionLabel.bottomAnchor constraintEqualToAnchor:sidebar.bottomAnchor constant:-5],
 
         [_gameBadge.leadingAnchor constraintEqualToAnchor:statusCard.leadingAnchor constant:10],
-        [_gameBadge.topAnchor constraintEqualToAnchor:statusCard.topAnchor constant:20],
+        [_gameBadge.topAnchor constraintEqualToAnchor:statusCard.topAnchor constant:11],
         [_gameBadge.widthAnchor constraintEqualToConstant:24],
         [_gameBadge.heightAnchor constraintEqualToConstant:24],
 
@@ -720,35 +1089,30 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
 
         [_gameStatusLabel.leadingAnchor constraintEqualToAnchor:_gameBadge.trailingAnchor constant:7],
         [_gameStatusLabel.trailingAnchor constraintEqualToAnchor:statusCard.trailingAnchor constant:-12],
-        [_gameStatusLabel.topAnchor constraintEqualToAnchor:statusCard.topAnchor constant:24],
+        [_gameStatusLabel.topAnchor constraintEqualToAnchor:statusCard.topAnchor constant:15],
 
-        [statusRule.topAnchor constraintGreaterThanOrEqualToAnchor:_gameStatusLabel.bottomAnchor constant:15],
-        [statusRule.topAnchor constraintGreaterThanOrEqualToAnchor:_gameBadge.bottomAnchor constant:16],
+        [statusRule.topAnchor constraintGreaterThanOrEqualToAnchor:_gameStatusLabel.bottomAnchor constant:10],
+        [statusRule.topAnchor constraintGreaterThanOrEqualToAnchor:_gameBadge.bottomAnchor constant:11],
         [statusRule.leadingAnchor constraintEqualToAnchor:statusCard.leadingAnchor constant:11],
         [statusRule.trailingAnchor constraintEqualToAnchor:statusCard.trailingAnchor constant:-11],
         [statusRule.heightAnchor constraintEqualToConstant:1],
 
-        [_controllerIcon.leadingAnchor constraintEqualToAnchor:statusCard.leadingAnchor constant:11],
-        [_controllerIcon.centerYAnchor constraintEqualToAnchor:_controllerStatusLabel.centerYAnchor],
-        [_controllerIcon.widthAnchor constraintEqualToConstant:22],
-        [_controllerIcon.heightAnchor constraintEqualToConstant:18],
-
-        [_controllerStatusLabel.leadingAnchor constraintEqualToAnchor:_gameBadge.trailingAnchor constant:7],
-        [_controllerStatusLabel.trailingAnchor constraintEqualToAnchor:statusCard.trailingAnchor constant:-10],
-        [_controllerStatusLabel.topAnchor constraintEqualToAnchor:statusRule.bottomAnchor constant:18],
-        [_controllerStatusLabel.bottomAnchor constraintEqualToAnchor:statusCard.bottomAnchor constant:-18],
+        [_controllerTray.leadingAnchor constraintEqualToAnchor:statusCard.leadingAnchor constant:11],
+        [_controllerTray.trailingAnchor constraintEqualToAnchor:statusCard.trailingAnchor constant:-11],
+        [_controllerTray.topAnchor constraintEqualToAnchor:statusRule.bottomAnchor constant:8],
+        [_controllerTray.bottomAnchor constraintEqualToAnchor:statusCard.bottomAnchor constant:-8],
 
         [locLabel.leadingAnchor constraintEqualToAnchor:_workspace.leadingAnchor constant:28],
         [locLabel.centerYAnchor constraintEqualToAnchor:_useDefaultButton.centerYAnchor],
 
-        [_useDefaultButton.topAnchor constraintEqualToAnchor:_workspace.topAnchor constant:64],
+        [_useDefaultButton.topAnchor constraintEqualToAnchor:_workspace.topAnchor constant:44],
         [_useDefaultButton.trailingAnchor constraintEqualToAnchor:_workspace.trailingAnchor constant:-28],
         [_useDefaultButton.widthAnchor constraintEqualToConstant:88],
         [_useDefaultButton.heightAnchor constraintEqualToConstant:24],
 
-        [pathWell.topAnchor constraintEqualToAnchor:_useDefaultButton.bottomAnchor constant:12],
+        [pathWell.topAnchor constraintEqualToAnchor:_useDefaultButton.bottomAnchor constant:10],
         [pathWell.leadingAnchor constraintEqualToAnchor:_workspace.leadingAnchor constant:28],
-        [pathWell.heightAnchor constraintEqualToConstant:37],
+        [pathWell.heightAnchor constraintEqualToConstant:35],
 
         [_pathField.leadingAnchor constraintEqualToAnchor:pathWell.leadingAnchor constant:11],
         [_pathField.trailingAnchor constraintEqualToAnchor:pathWell.trailingAnchor constant:-11],
@@ -758,31 +1122,31 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
         [_chooseButton.trailingAnchor constraintEqualToAnchor:_workspace.trailingAnchor constant:-28],
         [_chooseButton.centerYAnchor constraintEqualToAnchor:pathWell.centerYAnchor],
         [_chooseButton.widthAnchor constraintEqualToConstant:88],
-        [_chooseButton.heightAnchor constraintEqualToConstant:37],
+        [_chooseButton.heightAnchor constraintEqualToConstant:35],
 
-        [directCard.topAnchor constraintEqualToAnchor:pathWell.bottomAnchor constant:35],
+        [directCard.topAnchor constraintEqualToAnchor:pathWell.bottomAnchor constant:20],
         [directCard.leadingAnchor constraintEqualToAnchor:_workspace.leadingAnchor constant:28],
         [directCard.trailingAnchor constraintEqualToAnchor:_workspace.trailingAnchor constant:-28],
 
-        [_directLaunchCheckbox.topAnchor constraintEqualToAnchor:directCard.topAnchor constant:25],
+        [_directLaunchCheckbox.topAnchor constraintEqualToAnchor:directCard.topAnchor constant:14],
         [_directLaunchCheckbox.leadingAnchor constraintEqualToAnchor:directCard.leadingAnchor constant:19],
         [_directLaunchCheckbox.trailingAnchor constraintLessThanOrEqualToAnchor:directCard.trailingAnchor constant:-18],
 
-        [help.topAnchor constraintEqualToAnchor:_directLaunchCheckbox.bottomAnchor constant:13],
+        [help.topAnchor constraintEqualToAnchor:_directLaunchCheckbox.bottomAnchor constant:7],
         [help.leadingAnchor constraintEqualToAnchor:directCard.leadingAnchor constant:49],
         [help.trailingAnchor constraintEqualToAnchor:directCard.trailingAnchor constant:-18],
-        [help.bottomAnchor constraintEqualToAnchor:directCard.bottomAnchor constant:-24],
+        [help.bottomAnchor constraintEqualToAnchor:directCard.bottomAnchor constant:-14],
 
-        [dockRule.topAnchor constraintGreaterThanOrEqualToAnchor:directCard.bottomAnchor constant:24],
+        [dockRule.topAnchor constraintGreaterThanOrEqualToAnchor:directCard.bottomAnchor constant:18],
         [dockRule.leadingAnchor constraintEqualToAnchor:_workspace.leadingAnchor constant:28],
         [dockRule.trailingAnchor constraintEqualToAnchor:_workspace.trailingAnchor constant:-28],
         [dockRule.heightAnchor constraintEqualToConstant:1],
 
-        [_playButton.topAnchor constraintEqualToAnchor:dockRule.bottomAnchor constant:26],
+        [_playButton.topAnchor constraintEqualToAnchor:dockRule.bottomAnchor constant:18],
         [_playButton.leadingAnchor constraintEqualToAnchor:_workspace.leadingAnchor constant:28],
         [_playButton.trailingAnchor constraintEqualToAnchor:_workspace.trailingAnchor constant:-28],
-        [_playButton.heightAnchor constraintEqualToConstant:47],
-        [_playButton.bottomAnchor constraintEqualToAnchor:_workspace.bottomAnchor constant:-42],
+        [_playButton.heightAnchor constraintEqualToConstant:45],
+        [_playButton.bottomAnchor constraintEqualToAnchor:_workspace.bottomAnchor constant:-26],
     ]];
 
     _window.initialFirstResponder = _playButton;
@@ -809,24 +1173,40 @@ static NSTextField *WrappingLabel(NSString *text, CGFloat size, NSFontWeight wei
 }
 
 - (void)controllersChanged:(NSNotification *)note {
-    [self showControllers:GCController.controllers];
+    if (!note) {
+        [self showControllers:GCController.controllers];
+        return;
+    }
+    if (![note.object isKindOfClass:GCController.class]) return;
+    NSMutableArray<GCController *> *next = [_connectedControllers mutableCopy];
+    if ([note.name isEqual:GCControllerDidDisconnectNotification]) {
+        [next removeObjectIdenticalTo:note.object];
+    } else if ([note.name isEqual:GCControllerDidConnectNotification] && ![next containsObject:note.object]) {
+        [next addObject:note.object];
+    }
+    [self showControllers:next];
 }
 
 - (void)showControllers:(NSArray<GCController *> *)controllers {
-    BOOL connected = NO;
-    for (GCController *pad in controllers) {
-        if (pad.extendedGamepad) {
-            connected = YES;
-            break;
-        }
+    NSMutableArray<GCController *> *ordered = [NSMutableArray array];
+    for (GCController *pad in _connectedControllers) {
+        if ([controllers containsObject:pad] && pad.extendedGamepad && ![ordered containsObject:pad])
+            [ordered addObject:pad];
     }
-    NSImage *sym = [NSImage imageWithSystemSymbolName:connected ? @"gamecontroller.fill" : @"gamecontroller"
-                             accessibilityDescription:nil];
-    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:14 weight:NSFontWeightRegular];
-    _controllerIcon.image = [sym imageWithSymbolConfiguration:cfg];
-    _controllerIcon.contentTintColor = connected ? RGB(0x45E59A, 1) : RGB(0x928EA4, 1);
-    _controllerStatusLabel.textColor = connected ? RGB(0xD2EFE1, 1) : RGB(0xABA6BC, 1);
-    _controllerStatusLabel.stringValue = connected ? @"Controller connected" : @"No controller connected";
+    for (GCController *pad in controllers) {
+        if (pad.extendedGamepad && ![ordered containsObject:pad]) [ordered addObject:pad];
+    }
+    [_connectedControllers setArray:ordered];
+
+    NSMutableArray<NSNumber *> *kinds = [NSMutableArray arrayWithCapacity:ordered.count];
+    NSMutableArray<NSString *> *tips = [NSMutableArray arrayWithCapacity:ordered.count];
+    for (GCController *pad in ordered) {
+        PGPadIconKind kind = PGPadIconKindOf(pad);
+        [kinds addObject:@(kind)];
+        [tips addObject:PGPadToolTip(pad, kind)];
+    }
+    [_controllerTray setKinds:kinds tips:tips];
+    [self fitWindowHeight];
 }
 
 - (void)appsChanged:(NSNotification *)note {

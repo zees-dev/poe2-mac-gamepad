@@ -27,6 +27,25 @@ NSString *PGLaunchGame(NSString *path) {
     return PGCheckLaunch(path) ?: launchError;
 }
 
+@interface FakeController : GCController
+@property (nonatomic, strong) GCExtendedGamepad *fakeGamepad;
+@property (nonatomic, copy) NSString *fakeVendor;
+@property (nonatomic, copy) NSString *fakeCategory;
+@end
+@implementation FakeController
+- (GCExtendedGamepad *)extendedGamepad { return _fakeGamepad; }
+- (NSString *)vendorName { return _fakeVendor; }
+- (NSString *)productCategory { return _fakeCategory; }
+@end
+
+static FakeController *MakeFakePad(GCExtendedGamepad *profile, NSString *vendor, NSString *category) {
+    FakeController *c = [FakeController new];
+    c.fakeGamepad = profile;
+    c.fakeVendor = vendor;
+    c.fakeCategory = category;
+    return c;
+}
+
 @interface TestLauncher : PGLauncherApp
 @property BOOL didLaunch;
 @end
@@ -67,7 +86,7 @@ int main(void) {
         assert(NSMaxX(status) < NSMinX(path));
         [app showControllers:@[]];
         [window layoutIfNeeded];
-        NSView *card = app.controllerStatusLabel.superview;
+        NSView *card = app.controllerTray.superview;
         assert(!card.hasAmbiguousLayout);
         NSRect readyFrame = card.frame;
         NSView *well = app.pathField.superview;
@@ -76,11 +95,51 @@ int main(void) {
         NSRect mask = [app.pathField convertRect:app.pathField.focusRingMaskBounds toView:well];
         assert(NSEqualRects(mask, well.bounds));
         [window makeFirstResponder:app.playButton];
-        assert([app.controllerStatusLabel.stringValue isEqual:@"No controller connected"] && app.playButton.enabled);
+        assert(app.controllerTray.kinds.count == 0 && app.controllerTray.iconViews.count == 1);
+        assert(app.controllerTray.iconViews[0].kind == PGPadIconNone);
+        assert(app.controllerTray.iconViews[0].isAccessibilityElement);
+        assert([app.controllerTray.iconViews[0].accessibilityRole isEqual:NSAccessibilityImageRole]);
+        assert([app.controllerTray.accessibilityLabel isEqual:@"No controller connected"] && app.playButton.enabled);
+
+        FakeController *ds4 = MakeFakePad([GCDualShockGamepad new], @"DUALSHOCK 4 Wireless Controller", @"DualShock 4");
+        FakeController *xbox = MakeFakePad([GCXboxGamepad new], @"Xbox Wireless Controller", @"Xbox One");
+        FakeController *ds5 = MakeFakePad([GCDualSenseGamepad new], @"DualSense Wireless Controller", @"DualSense");
+        FakeController *sw = MakeFakePad(GCController.controllerWithExtendedGamepad.extendedGamepad, @"Pro Controller", @"Nintendo Switch Pro Controller");
+        FakeController *gen = MakeFakePad(GCController.controllerWithExtendedGamepad.extendedGamepad, @"Generic Pad", @"Gamepad");
+
+        // Real-time connect / disconnect notifications preserve arrival order and distinguish families.
+        [NSNotificationCenter.defaultCenter postNotificationName:GCControllerDidConnectNotification object:ds4];
+        assert(app.controllerTray.kinds.count == 1 && app.controllerTray.iconViews[0].kind == PGPadIconDualShock4);
+        [NSNotificationCenter.defaultCenter postNotificationName:GCControllerDidConnectNotification object:xbox];
+        [window layoutIfNeeded];
+        assert(app.controllerTray.kinds.count == 2);
+        assert(app.controllerTray.iconViews[0].kind == PGPadIconDualShock4);
+        assert(app.controllerTray.iconViews[1].kind == PGPadIconXbox);
+        assert(!NSIntersectsRect(app.controllerTray.iconViews[0].frame, app.controllerTray.iconViews[1].frame));
+        assert(NSContainsRect(app.controllerTray.bounds, app.controllerTray.iconViews[0].frame));
+        assert(NSContainsRect(app.controllerTray.bounds, app.controllerTray.iconViews[1].frame));
+        assert(!card.hasAmbiguousLayout && app.playButton.enabled);
+
+        [NSNotificationCenter.defaultCenter postNotificationName:GCControllerDidDisconnectNotification object:ds4];
+        assert(app.controllerTray.kinds.count == 1 && app.controllerTray.iconViews[0].kind == PGPadIconXbox);
+        [NSNotificationCenter.defaultCenter postNotificationName:GCControllerDidDisconnectNotification object:xbox];
+        assert(app.controllerTray.kinds.count == 0 && app.controllerTray.iconViews[0].kind == PGPadIconNone);
+
+        // Five controllers wrap onto a second row cleanly without clipping.
+        [app showControllers:@[ds5, ds4, xbox, sw, gen]];
+        [window layoutIfNeeded];
+        assert(app.controllerTray.kinds.count == 5 && !card.hasAmbiguousLayout);
+        assert(app.controllerTray.iconViews[0].kind == PGPadIconDualSense);
+        assert(app.controllerTray.iconViews[1].kind == PGPadIconDualShock4);
+        assert(app.controllerTray.iconViews[2].kind == PGPadIconXbox);
+        assert(app.controllerTray.iconViews[3].kind == PGPadIconSwitchPro);
+        assert(app.controllerTray.iconViews[4].kind == PGPadIconGeneric);
+        assert(NSMinY(app.controllerTray.iconViews[4].frame) > NSMaxY(app.controllerTray.iconViews[0].frame));
+
         [app showControllers:@[GCController.controllerWithExtendedGamepad]];
-        assert([app.controllerStatusLabel.stringValue isEqual:@"Controller connected"] && app.playButton.enabled);
+        assert(app.controllerTray.kinds.count == 1 && app.playButton.enabled);
         [app showControllers:@[GCController.controllerWithMicroGamepad]];
-        assert([app.controllerStatusLabel.stringValue isEqual:@"No controller connected"] && app.playButton.enabled);
+        assert(app.controllerTray.kinds.count == 0 && app.controllerTray.iconViews[0].kind == PGPadIconNone && app.playButton.enabled);
         running = YES;
         [app refreshStatus];
         WaitUntil(^BOOL{ return [app.gameStatusLabel.stringValue containsString:@"running"]; });
@@ -91,7 +150,7 @@ int main(void) {
         WaitUntil(^BOOL{ return [app.gameStatusLabel.stringValue isEqual:checkError]; });
         assert(!app.playButton.enabled);
         status = [app.gameStatusLabel convertRect:app.gameStatusLabel.bounds toView:content];
-        NSRect controller = [app.controllerStatusLabel convertRect:app.controllerStatusLabel.bounds toView:content];
+        NSRect controller = [app.controllerTray convertRect:app.controllerTray.bounds toView:content];
         assert(NSContainsRect(content.bounds, status) && !NSIntersectsRect(status, controller));
         NSRect bounds = NSMakeRect(0, 0, NSWidth(status), CGFLOAT_MAX);
         assert(NSHeight(status) >= [app.gameStatusLabel.cell cellSizeForBounds:bounds].height);

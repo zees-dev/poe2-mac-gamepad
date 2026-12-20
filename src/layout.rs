@@ -113,6 +113,11 @@ impl Layout {
         if i.slot(empty_methods + 8 * PROVIDER_SLOTS)? != 0 {
             return None;
         }
+        // Verify ControllerManager signal forwarding (+0x08 / +0x88, record vtable
+        // size +0x10 and notify +0x20) and slot 13 lightbar dispatch ABI.
+        i.find(0x460fe7059207cd7d)?;
+        i.find(0x0043ab6be64636f4)?;
+        i.find(0xcfe9556949390b0e)?;
 
         // The controller update gained one argument setup inside a helper
         // call. Both implementations have the same external calling convention.

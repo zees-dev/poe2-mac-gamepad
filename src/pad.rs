@@ -1,15 +1,6 @@
-//! One-player gamepad state over the Objective-C adapter in Pad.m.
-//!
-//! Pad.m retains controllers, observes GameController notifications and reads
-//! raw values. This module owns everything else: which pad is active, backup
-//! promotion and the stuck-input guard. Call it on the main thread only;
-//! GameController posts its notifications there.
-//!
-//! Follow the extended gamepad macOS marks current. On disconnect, promote the
-//! first remaining pad. Whenever input resumes after a gap (first pad adopted,
-//! active pad lost, focus regained) each control already held reads neutral
-//! until it is first seen released.
-
+//! Main-thread registry. Pad.m retains each adopted GCController until forget/reset.
+//! Device IDs follow seats, independent of the current controller and prompt family.
+use crate::patch::MAX_PADS;
 use std::ffi::c_void;
 use std::sync::{Mutex, PoisonError};
 
@@ -36,6 +27,7 @@ const RELEASED_BAND: f32 = 0.2;
 /// Identity of a controller Pad.m retains while it is listed here.
 type Handle = usize;
 
+#[derive(Clone, Copy)]
 struct Held {
     buttons: u32,
     left_stick: bool,
@@ -58,57 +50,27 @@ impl Held {
     }
 }
 
-struct Pads {
-    list: Vec<Handle>, // connection order; [0] is active
-    arm: bool,         // the next focused poll latches every held control
+#[derive(Clone, Copy)]
+struct Seat {
+    handle: Handle,
+    generation: u64,
+    model_key: u64,
+    used: bool,
+    arm: bool,
     held: Held,
 }
 
-impl Pads {
-    const fn new() -> Self {
-        Pads {
-            list: Vec::new(),
-            arm: false,
-            held: Held::NONE,
-        }
-    }
+impl Seat {
+    const EMPTY: Self = Self {
+        handle: 0,
+        generation: 0,
+        model_key: 0,
+        used: false,
+        arm: false,
+        held: Held::NONE,
+    };
 
-    fn adopt(&mut self, pad: Handle) -> bool {
-        if pad == 0 || self.list.contains(&pad) {
-            return false;
-        }
-        self.arm |= self.list.is_empty();
-        self.list.push(pad);
-        true
-    }
-
-    fn promote(&mut self, pad: Handle) {
-        let Some(index) = self.list.iter().position(|&p| p == pad) else {
-            return;
-        };
-        if index == 0 {
-            return;
-        }
-        self.list.remove(index);
-        self.list.insert(0, pad);
-        // Held controls belong to the previous pad. Keep any pending guard.
-        self.held = Held::NONE;
-    }
-
-    fn forget(&mut self, pad: Handle) -> bool {
-        let Some(index) = self.list.iter().position(|&p| p == pad) else {
-            return false;
-        };
-        self.arm |= index == 0;
-        self.list.remove(index);
-        true
-    }
-
-    /// Guard one raw sample of the active pad; `None` when there is none.
-    fn apply(&mut self, focused: bool, raw: Option<PadState>) -> PadState {
-        let Some(mut s) = raw else {
-            return PadState::default();
-        };
+    fn apply(&mut self, focused: bool, mut s: PadState) -> PadState {
         if !focused {
             self.arm = true;
             return PadState {
@@ -148,6 +110,115 @@ fn released(x: f32, y: f32) -> bool {
     x.abs() <= RELEASED_BAND && y.abs() <= RELEASED_BAND
 }
 
+#[derive(Default, Clone, Copy)]
+pub struct PadEntry {
+    pub id: u32,
+    pub generation: u64,
+    pub state: PadState,
+}
+
+#[derive(Default)]
+pub struct PollResult {
+    pub pads: [PadEntry; MAX_PADS],
+    pub primary: u32,
+}
+
+struct Pads {
+    seats: [Seat; MAX_PADS],
+    order: Vec<usize>,
+}
+
+impl Pads {
+    const fn new() -> Self {
+        Self {
+            seats: [Seat::EMPTY; MAX_PADS],
+            order: Vec::new(),
+        }
+    }
+
+    fn position(&self, pad: Handle) -> Option<usize> {
+        self.order.iter().position(|&i| self.seats[i].handle == pad)
+    }
+
+    fn adopt(&mut self, pad: Handle, model_key: u64) -> bool {
+        if pad == 0 || self.position(pad).is_some() {
+            return false;
+        }
+        let Some((i, seat)) = self
+            .seats
+            .iter_mut()
+            .enumerate()
+            .filter(|(_, s)| s.handle == 0)
+            .min_by_key(|(_, s)| {
+                if s.used && model_key != 0 && s.model_key == model_key {
+                    0
+                } else if !s.used {
+                    1
+                } else {
+                    2
+                }
+            })
+        else {
+            return false;
+        };
+        *seat = Seat {
+            handle: pad,
+            model_key,
+            used: true,
+            arm: true,
+            held: Held::NONE,
+            generation: seat.generation.wrapping_add(1).max(1),
+        };
+        self.order.push(i);
+        true
+    }
+
+    fn promote(&mut self, pad: Handle) {
+        if let Some(pos) = self.position(pad).filter(|&pos| pos != 0) {
+            self.order[..=pos].rotate_right(1);
+        }
+    }
+
+    fn forget(&mut self, pad: Handle) -> bool {
+        let Some(pos) = self.position(pad) else {
+            return false;
+        };
+        let seat = &mut self.seats[self.order.remove(pos)];
+        seat.handle = 0;
+        seat.generation = seat.generation.wrapping_add(1);
+        true
+    }
+
+    fn apply(
+        &mut self,
+        focused: bool,
+        manual: Option<u32>,
+        raw: [(u64, Option<PadState>); MAX_PADS],
+    ) -> PollResult {
+        let mut result = PollResult::default();
+        for &i in &self.order {
+            let seat = &mut self.seats[i];
+            let id = i as u32 + 1;
+            let (generation, sample) = raw[i];
+            let Some(state) = sample.filter(|s| s.connected && generation == seat.generation)
+            else {
+                seat.arm = true;
+                continue;
+            };
+            seat.arm |= manual == Some(id);
+            result.pads[i] = PadEntry {
+                id,
+                generation,
+                state: seat.apply(focused, state),
+            };
+            if result.primary == 0 {
+                result.primary = id;
+            }
+        }
+        result
+    }
+}
+
 static PADS: Mutex<Pads> = Mutex::new(Pads::new());
 
 fn with<R>(f: impl FnOnce(&mut Pads) -> R) -> R {
@@ -171,30 +242,66 @@ fn read(_pad: Handle) -> Option<PadState> {
     None
 }
 
-pub(crate) fn active() -> *const c_void {
-    with(|p| p.list.first().copied().unwrap_or_default() as *const c_void)
+pub fn handle_of(id: u32) -> *const c_void {
+    with(|p| {
+        p.seats
+            .get(id.wrapping_sub(1) as usize)
+            .map_or(std::ptr::null(), |s| s.handle as *const c_void)
+    })
 }
 
-/// Manual re-entry latches held controls. Automatic entry keeps the activating press.
-pub fn poll(focused: bool, manual_entry: bool) -> PadState {
-    // Read outside the lock so the adapter can never re-enter it.
-    let raw = with(|p| p.list.first().copied()).and_then(read);
+pub fn manual_target(p1: Option<u32>, p2: Option<u32>) -> Option<u32> {
     with(|p| {
-        p.arm |= manual_entry;
-        p.apply(focused, raw)
+        // Match the session's priority, including lowest ID when P2 is current.
+        let primary = p.order.first().map(|&i| i as u32 + 1);
+        p1.into_iter()
+            .chain(primary)
+            .chain(1..=MAX_PADS as u32)
+            .find(|&id| {
+                Some(id) != p2
+                    && p.seats
+                        .get(id.wrapping_sub(1) as usize)
+                        .is_some_and(|s| s.handle != 0)
+            })
     })
+}
+
+pub fn poll_all(focused: bool, manual_entry_id: Option<u32>) -> PollResult {
+    // Never call the adapter with the registry locked. A reentrant replacement
+    // must not inherit the old controller's sample.
+    let handles = with(|p| p.seats.map(|s| (s.generation, s.handle)));
+    let raw = handles
+        .map(|(generation, handle)| (generation, if handle == 0 { None } else { read(handle) }));
+    with(|p| p.apply(focused, manual_entry_id, raw))
 }
 
 #[export_name = "PadPoll"]
 pub extern "C" fn pad_poll(focused: bool) -> PadState {
-    poll(focused, false)
+    let result = poll_all(focused, None);
+    result
+        .pads
+        .get(result.primary.wrapping_sub(1) as usize)
+        .map_or_else(PadState::default, |p| p.state)
 }
 
 /// Pad.m: a controller with an extended profile connected. True when newly
 /// listed; Pad.m then retains it until `PadForget` or `PadReset`.
 #[export_name = "PadAdopt"]
 pub extern "C" fn pad_adopt(controller: *const c_void) -> bool {
-    with(|p| p.adopt(controller as Handle))
+    if controller.is_null() {
+        return false;
+    }
+    #[cfg(not(test))]
+    let model = {
+        extern "C" {
+            fn PadModelKey(controller: *const c_void) -> u64;
+        }
+        // SAFETY: the adapter passes a live extended controller.
+        unsafe { PadModelKey(controller) }
+    };
+    #[cfg(test)]
+    let model = 0;
+    with(|p| p.adopt(controller as Handle, model))
 }
 
 /// Pad.m: macOS marked a controller current.
@@ -213,7 +320,16 @@ pub extern "C" fn pad_forget(controller: *const c_void) -> bool {
 /// Pad.m: forget every pad and latch before releasing them.
 #[export_name = "PadReset"]
 pub extern "C" fn pad_reset() {
-    with(|p| *p = Pads::new())
+    with(|p| {
+        p.order.clear();
+        for seat in &mut p.seats {
+            // A stop/start between ticks must still look like a replacement.
+            *seat = Seat {
+                generation: seat.generation,
+                ..Seat::EMPTY
+            };
+        }
+    })
 }
 
 const _: () = {
@@ -227,9 +343,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn affinity_and_capacity() {
+        let mut pads = Pads::new();
+        assert!(!pads.adopt(0, 10));
+        assert!(pads.adopt(1, 10) && pads.adopt(2, 10));
+        assert!(!pads.adopt(1, 20));
+        assert!(pads.forget(1) && !pads.forget(1));
+        assert!(pads.adopt(3, 20));
+        assert_eq!(pads.order, [1, 2]);
+        assert!(pads.adopt(4, 10));
+        assert_eq!(pads.order, [1, 2, 0]);
+        assert_eq!(pads.seats[0].generation, 3);
+        for i in 3..MAX_PADS {
+            assert!(pads.adopt(i + 2, 10));
+        }
+        assert!(!pads.adopt(100, 10));
+        assert!(pads.forget(2) && pads.adopt(100, 30));
+        assert_eq!(pads.seats[1].handle, 100);
+    }
+
+    #[test]
     fn guard_and_handoff() {
         let mut pads = Pads::new();
-        assert!(pads.adopt(1) && !pads.adopt(1) && pads.adopt(2));
+        assert!(pads.adopt(1, 1));
         let held = PadState {
             connected: true,
             family: 1,
@@ -245,15 +381,32 @@ mod tests {
             family: 1,
             ..PadState::default()
         };
-        assert_eq!(pads.apply(true, Some(held)), neutral);
+
+        let other = PadState {
+            family: 3,
+            buttons: 4,
+            ..neutral
+        };
+        let poll = |pads: &mut Pads, focused, a, b, manual| {
+            let mut samples = [(0, None); MAX_PADS];
+            samples[0] = (1, Some(a));
+            samples[1] = (1, Some(b));
+            pads.apply(focused, manual, samples)
+        };
+        assert_eq!(
+            poll(&mut pads, true, held, other, None).pads[0].state,
+            neutral
+        );
         let released = PadState {
             buttons: 2,
             lx: 0.2,
             rt: 0.,
             ..held
         };
-        pads.apply(true, Some(released));
-        let guarded = pads.apply(true, Some(held));
+        poll(&mut pads, true, released, other, None);
+        assert!(pads.adopt(2, 3));
+        let result = poll(&mut pads, true, held, other, None);
+        let guarded = result.pads[0].state;
         assert_eq!(
             (
                 guarded.buttons,
@@ -264,15 +417,32 @@ mod tests {
             ),
             (1, -1., 0., 0., 0.7)
         );
+        assert_eq!(result.pads[1].state.buttons, 0);
+        assert_eq!(result.pads[1].state.family, 3);
+        poll(&mut pads, true, neutral, neutral, None);
+        let result = poll(&mut pads, true, held, other, Some(2));
+        assert_eq!(result.pads[0].state, held);
+        assert_eq!(result.pads[1].state.buttons, 0);
+        poll(&mut pads, false, held, other, None);
         pads.promote(2);
-        assert_eq!(pads.apply(true, Some(held)), held);
-        assert_eq!(pads.apply(false, Some(held)), neutral);
+        let result = poll(&mut pads, true, held, other, None);
+        assert_eq!(result.primary, 2);
+        assert_eq!(result.pads[0].state, neutral);
+        assert_eq!(result.pads[1].state.buttons, 0);
+        // Promoting a seat never clears buttons still held since focus loss.
         pads.promote(1);
-        assert_eq!(pads.apply(true, Some(held)), neutral);
-        pads.apply(true, Some(neutral));
-        assert_eq!(pads.apply(true, Some(held)), held);
+        let result = poll(&mut pads, true, held, other, None);
+        assert_eq!(result.pads[0].state, neutral);
+        assert_eq!(result.pads[1].state.buttons, 0);
+        poll(&mut pads, true, neutral, neutral, None);
+        // Disconnecting one controller must not suppress the surviving player's held inputs.
+        assert_eq!(
+            poll(&mut pads, true, held, other, None).pads[1].state,
+            other
+        );
         assert!(pads.forget(1));
-        assert_eq!(pads.list, [2]);
-        assert_eq!(pads.apply(true, Some(held)), neutral);
+        let result = poll(&mut pads, true, held, other, None);
+        assert_eq!(result.primary, 2);
+        assert_eq!(result.pads[1].state, other);
     }
 }

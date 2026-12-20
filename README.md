@@ -51,7 +51,7 @@ The packaged app uses no shell. For the default installation, developers can run
 DYLD_INSERT_LIBRARIES="$lib" exec "$exe"
 ```
 
-The [Mac adapter](src/Pad.m) reads your controller through Apple’s Game Controller framework. The [keyboard listener](src/Bridge.m) only notes that you pressed a key in the game window. It never records which key or sends keystrokes. The Rust core [tracks the active pad](src/pad.rs), [passes inputs and button symbols to the game](src/provider.rs) and [asks the game to switch layouts](src/settings.rs).
+The [Mac adapter](src/Pad.m) reads every connected controller through Apple’s Game Controller framework, latches brief button taps between frames, and applies the game’s player lightbar colors. The [keyboard listener](src/Bridge.m) only notes that you pressed a key in the game window. It never records which key or sends keystrokes. The Rust core [tracks connected controller seats](src/pad.rs), [publishes lock-free snapshots and per-controller prompts to the game](src/provider.rs) and [asks the game to switch layouts](src/settings.rs).
 
 ### Updates and removal
 
@@ -101,16 +101,16 @@ We tested one physical controller in several modes and simulated additional cont
 | Switch Pro | Xbox layout |
 | Generic Bluetooth | Xbox layout |
 
-**Vibration** is experimental. The game chooses the effects and applies your settings in **Options → Input**. The [add-on](src/haptics.rs) translates the game’s own vibration patterns for [compatible Mac controllers](src/Haptics.m). We replayed all 229 effects in the client with simulated hardware. Effects requested in keyboard mode or while the game is in the background are skipped. Physical feedback and Windows parity remain unverified.
+**Vibration** is experimental. The game chooses the effects and applies your settings in **Options → Input** for each player independently. The [add-on](src/haptics.rs) translates the game’s own vibration patterns for [compatible Mac controllers](src/Haptics.m). Effects requested in keyboard mode or while the game is in the background are skipped. Physical feedback and Windows parity remain unverified.
 
-**Can a second player join?** The game may show **Connect as P2**. The current add-on sends input from one controller at a time, so switching pads transfers control of the same player. Local co-op isn’t supported yet.
+**Local co-op (P1 and P2):** Connect two or more controllers of any supported type (for example DualSense and Xbox together). On Character Select, press any button on an unassigned controller to join as **P2** with its own prompts, independent Core Haptics and player lightbar color (gold for P1, cyan for P2 on supported pads). Keyboard return pauses while P2 is joined and resumes automatically once the game returns to solo play.
 
 ### Known limits
 
-- Disconnecting the active controller during play can return you to login. With detection on, press a key. Otherwise, select **WASD** or **Click to Move**. Wait for the keyboard layout before disconnecting.
-- Open menus can retain the previous button prompts until refreshed. Very short presses can be missed.
-- We confirmed bound skills and Dodge Roll in an earlier gameplay test with a GameSir Tarantula Pro in DualShock 4 mode. Other profiles have automated coverage only for these actions.
-- Automatic switching was tested in pre-login Options. Switching during gameplay and physical Xbox hardware remain untested. Two test sessions crashed on exit after visiting Credits. The cause is unknown.
+- Disconnecting the active controller during play can return you to login if no other unassigned pad is available. With detection on in solo play, press a key. Otherwise, select **WASD** or **Click to Move**. Wait for the keyboard layout before disconnecting.
+- Open menus can retain the previous button prompts until refreshed.
+- We confirmed bound skills and Dodge Roll in an earlier gameplay test with a GameSir Tarantula Pro in DualShock 4 mode. Local co-op join, mixed prompts, player lightbars and KBM return were verified live on Character Select with simulated DualSense, Xbox and DualShock 4 controllers; physical two-controller combat and dual-pad vibration remain unverified.
+- Two test sessions crashed on exit after visiting Credits. The cause is unknown.
 
 ## Build from source
 

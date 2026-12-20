@@ -37,9 +37,13 @@ bool PadAdopt(const void *controller);
 void PadPromote(const void *controller);
 bool PadForget(const void *controller);
 void PadReset(void);
-// Pad.m: the unguarded sample of a listed controller; false without an
-// extended profile.
+// Pad.m: the unguarded sample of a listed controller, including any button
+// presses latched since the previous read; false without an extended profile.
 bool PadRead(const void *controller, PadState *out);
+// Pad.m: stable model key for reconnect seat affinity (0 if unavailable).
+uint64_t PadModelKey(const void *controller);
+// Pad.m: set or restore a retained controller's lightbar color on the main thread.
+void PadSetLight(const void *controller, bool hasColor, float r, float g, float b);
 
 #if defined(PAD_TESTING) && defined(__OBJC__)
 @class GCExtendedGamepad, NSArray, NSNotificationCenter;

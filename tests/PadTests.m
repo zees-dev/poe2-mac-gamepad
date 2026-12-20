@@ -37,6 +37,41 @@ enum {
 
 static NSNotificationCenter *center;
 
+// Stand-ins for hardware-only controller state: a family profile, model
+// strings and a lightbar.
+@interface FakeLight : NSObject
+@property(nonatomic, copy) GCColor *color;
+@end
+@implementation FakeLight
+@end
+
+@interface TestController : GCController
+@property(nonatomic, strong) GCExtendedGamepad *profile;
+@property(nonatomic, copy) NSString *testVendor, *testCategory;
+@property(nonatomic, strong) FakeLight *testLight;
+@end
+@implementation TestController
+- (GCExtendedGamepad *)extendedGamepad { return self.profile; }
+- (NSString *)vendorName { return self.testVendor; }
+- (NSString *)productCategory { return self.testCategory; }
+- (GCDeviceLight *)light { return (GCDeviceLight *)self.testLight; }
+@end
+
+static TestController *Make(GCExtendedGamepad *profile, NSString *vendor, NSString *category) {
+    TestController *c = [[TestController alloc] init];
+    c.profile = profile;
+    c.testVendor = vendor;
+    c.testCategory = category;
+    return c;
+}
+
+// What GameController does for a real pad after each change; simulated
+// controllers never call the handler themselves.
+static void Deliver(GCController *c, GCControllerElement *element) {
+    GCExtendedGamepad *g = c.extendedGamepad;
+    if (g.valueChangedHandler) g.valueChangedHandler(g, element);
+}
+
 static void Post(NSNotificationName name, id object) {
     [center postNotificationName:name object:object];
 }
@@ -135,14 +170,18 @@ static void TestNotificationsAndOwnership(void) {
 
     [backup.extendedGamepad.buttonB setValue:1];
     Post(GCControllerDidBecomeCurrentNotification, backup);
-    CHECK(PadPoll(true).buttons == PadButtonB); // current, no guard
+    CHECK(PadPoll(true).buttons == PadButtonB); // current, focus guard already cleared
     Post(GCControllerDidBecomeCurrentNotification, weak);
+    CHECK(PadPoll(true).buttons == 0); // A still held since focus loss stays guarded
+    [weak.extendedGamepad.buttonA setValue:0];
+    PadPoll(true);
+    [weak.extendedGamepad.buttonA setValue:1];
     CHECK(PadPoll(true).buttons == PadButtonA);
     @autoreleasepool {
         Post(GCControllerDidDisconnectNotification, weak);
     }
     CHECK(weak == nil); // released once forgotten
-    CHECK(PadPoll(true).connected);
+    CHECK(PadPoll(true).buttons == PadButtonB); // backup's held input survives disconnect
     Post(GCControllerDidDisconnectNotification, backup);
     CHECK(!PadPoll(true).connected);
 }
@@ -170,6 +209,152 @@ static void TestStopAndRestart(void) {
     PadStop();
 }
 
+// Mixed families stay listed together, each read on its own, with one model
+// key per model.
+static void TestMultiplePads(void) {
+    TestController *sense = Make([[GCDualSenseGamepad alloc] init], @"DualSense Wireless Controller", @"DualSense");
+    TestController *sense2 = Make([[GCDualSenseGamepad alloc] init], @"DualSense Wireless Controller", @"DualSense");
+    TestController *xbox = Make([[GCXboxGamepad alloc] init], @"Xbox Wireless Controller", @"Xbox One");
+    TestController *shock = Make([[GCDualShockGamepad alloc] init], @"DUALSHOCK 4 Wireless Controller", @"DualShock 4");
+    Begin(@[ sense ]);
+    Post(GCControllerDidConnectNotification, xbox);
+    Post(GCControllerDidConnectNotification, shock);
+    Post(GCControllerDidConnectNotification, sense2);
+
+    const void *s = (__bridge const void *)sense, *s2 = (__bridge const void *)sense2;
+    const void *x = (__bridge const void *)xbox, *d = (__bridge const void *)shock;
+    uint64_t key = PadModelKey(s);
+    CHECK(key != 0 && PadModelKey(s2) == key);
+    CHECK(PadModelKey(x) != 0 && PadModelKey(x) != key);
+    CHECK(PadModelKey(d) != 0 && PadModelKey(d) != key && PadModelKey(d) != PadModelKey(x));
+    CHECK(PadModelKey(NULL) == 0);
+    CHECK(PadModelKey((__bridge const void *)[GCController controllerWithExtendedGamepad]) == 0);
+
+    [shock.profile.buttonA setValue:1];
+    Deliver(shock, shock.profile.buttonA);
+    PadState out[4];
+    const void *pads[] = {s, x, d, s2};
+    const uint32_t families[] = {PadFamilyDualSense, PadFamilyXbox, PadFamilyDualShock4, PadFamilyDualSense};
+    for (int i = 0; i < 4; i++) {
+        CHECK(PadRead(pads[i], &out[i]) && out[i].connected && out[i].family == families[i]);
+        CHECK(out[i].buttons == (pads[i] == d ? PadButtonA : 0u));
+    }
+
+    Post(GCControllerDidDisconnectNotification, xbox);
+    CHECK(PadModelKey(x) == 0 && PadModelKey(s) == key && PadModelKey(s2) == key);
+    PadStop();
+    CHECK(PadModelKey(s) == 0);
+}
+
+// A press and release between two reads still reads pressed exactly once.
+// Only the changed control latches: other held controls never do.
+static void TestTapLatching(void) {
+    GCController *c = [GCController controllerWithExtendedGamepad];
+    GCExtendedGamepad *g = c.extendedGamepad;
+    __block int forwarded = 0;
+    g.valueChangedHandler = ^(GCExtendedGamepad *p, GCControllerElement *e) {
+        (void)p; (void)e;
+        forwarded++;
+    };
+    GCExtendedGamepadValueChangedHandler original = g.valueChangedHandler;
+    Begin(@[]);
+    Post(GCControllerDidConnectNotification, c);
+    CHECK(PadPoll(true).buttons == 0);
+
+    [g.buttonA setValue:1];
+    Deliver(c, g.buttonA);
+    [g.buttonA setValue:0];
+    Deliver(c, g.buttonA);
+    CHECK(forwarded == 2); // an existing handler still runs
+    CHECK(PadPoll(true).buttons == PadButtonA);
+    CHECK(PadPoll(true).buttons == 0); // latched once only
+
+    [g.buttonB setValue:1];
+    Deliver(c, g.buttonB);
+    CHECK(PadPoll(true).buttons == PadButtonB);
+    [g.leftThumbstick setValueForXAxis:0.5f yAxis:0];
+    Deliver(c, g.leftThumbstick);
+    [g.buttonB setValue:0];
+    Deliver(c, g.buttonB);
+    [g.leftThumbstick setValueForXAxis:0 yAxis:0];
+    Deliver(c, g.leftThumbstick);
+    CHECK(PadPoll(true).buttons == 0); // stick moves never re-latch a held B
+
+    [g.dpad setValueForXAxis:0 yAxis:1];
+    Deliver(c, g.dpad);
+    CHECK(PadPoll(true).buttons == PadButtonDpadUp);
+    [g.dpad setValueForXAxis:1 yAxis:1];
+    Deliver(c, g.dpad);
+    [g.dpad setValueForXAxis:0 yAxis:0];
+    Deliver(c, g.dpad);
+    CHECK(PadPoll(true).buttons == PadButtonDpadRight); // up was already held
+
+    [g.leftTrigger setValue:0.5f];
+    Deliver(c, g.leftTrigger);
+    [g.leftTrigger setValue:0.8f];
+    Deliver(c, g.leftTrigger);
+    [g.leftTrigger setValue:0];
+    Deliver(c, g.leftTrigger);
+    CHECK(PadPoll(true).buttons == PadButtonLeftTrigger);
+    CHECK(PadPoll(true).buttons == 0);
+
+    [g.buttonA setValue:1];
+    Deliver(c, g.buttonA);
+    [g.buttonA setValue:0];
+    Deliver(c, g.buttonA);
+    CHECK(Neutral(PadPoll(false))); // a tap while unfocused is dropped
+    CHECK(PadPoll(true).buttons == 0);
+
+    Post(GCControllerDidDisconnectNotification, c);
+    CHECK(g.valueChangedHandler == original); // restored on release
+    PadStop();
+}
+
+// Only a listed controller's lightbar changes, and only from the main thread.
+static void TestLight(void) {
+    TestController *lit = Make([[GCDualSenseGamepad alloc] init], @"DualSense Wireless Controller", @"DualSense");
+    lit.testLight = [FakeLight new];
+    lit.testLight.color = [[GCColor alloc] initWithRed:0.25f green:0.5f blue:0.75f];
+    TestController *dark = Make([[GCDualShockGamepad alloc] init], @"DUALSHOCK 4 Wireless Controller", @"DualShock 4");
+    dark.testLight = [FakeLight new]; // no initial color
+    TestController *plain = Make([[GCXboxGamepad alloc] init], @"Xbox Wireless Controller", @"Xbox One");
+    TestController *stranger = Make([[GCDualSenseGamepad alloc] init], @"DualSense Wireless Controller", @"DualSense");
+    stranger.testLight = [FakeLight new];
+    Begin(@[ lit, dark, plain ]);
+    const void *l = (__bridge const void *)lit;
+
+    PadSetLight(NULL, true, 1, 0, 0);
+    PadSetLight((__bridge const void *)plain, true, 1, 0, 0); // no lightbar
+    PadSetLight((__bridge const void *)stranger, true, 1, 0, 0);
+    CHECK(stranger.testLight.color == nil);
+
+    PadSetLight(l, true, 2, -1, NAN);
+    GCColor *color = lit.testLight.color;
+    CHECK(color.red == 1 && color.green == 0 && color.blue == 0);
+    PadSetLight(l, false, 1, 1, 1);
+    color = lit.testLight.color;
+    CHECK(color.red == 0.25f && color.green == 0.5f && color.blue == 0.75f);
+
+    PadSetLight((__bridge const void *)dark, true, 0, 1, 0);
+    CHECK(dark.testLight.color.green == 1);
+    PadSetLight((__bridge const void *)dark, false, 0, 0, 0);
+    color = dark.testLight.color;
+    CHECK(color && color.red == 0 && color.green == 0 && color.blue == 0);
+
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    [NSThread detachNewThreadWithBlock:^{
+        PadSetLight(l, true, 0, 0, 1);
+        dispatch_semaphore_signal(done);
+    }];
+    dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+    CHECK(lit.testLight.color.red == 0.25f); // ignored off the main thread
+
+    Post(GCControllerDidDisconnectNotification, lit);
+    PadSetLight(l, true, 0, 0, 1);
+    CHECK(lit.testLight.color.blue == 0.75f); // no longer listed
+    PadStop();
+}
+
 #endif // PAD_TESTING
 
 // Production source: whatever hardware is attached, unfocused input is neutral
@@ -193,6 +378,9 @@ int main(void) {
         TestFamilies();
         TestNotificationsAndOwnership();
         TestStopAndRestart();
+        TestMultiplePads();
+        TestTapLatching();
+        TestLight();
         PadTestUseSource(nil, nil);
 #endif
         TestProductionSmoke();

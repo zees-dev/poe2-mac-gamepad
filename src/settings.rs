@@ -1,5 +1,6 @@
 use crate::layout::Layout;
 use crate::patch::*;
+use crate::provider::SlotFrame;
 use std::ffi::c_void;
 use std::mem;
 use std::ptr;
@@ -28,20 +29,45 @@ pub(crate) unsafe fn return_to_keyboard(image: &Layout) {
 
 #[derive(Default)]
 pub(crate) struct Settings {
-    hud_device: u32,
+    hud_prompt: u32,
     last_mode: i32,
-    last_device: u32,
+    last_devices: u64,
+}
+
+// Each seat has a fixed ID. Zero means absent, 1..4 encode the Apple family.
+// Player assignments use separate bytes, including zero for unassigned.
+fn devices_signature(now: &[SlotFrame; MAX_PADS], p1: Option<u32>, p2: Option<u32>) -> u64 {
+    let players = (u64::from(p1.unwrap_or(0)) << 8) | u64::from(p2.unwrap_or(0));
+    now.iter().fold(players, |bits, f| {
+        (bits << 4)
+            | if f.id == 0 {
+                0
+            } else {
+                1 + u64::from(f.family & 3)
+            }
+    })
 }
 
 impl Settings {
+    pub(crate) fn invalidate(&mut self) {
+        self.last_mode = 0;
+    }
+
     /// Synchronizes the in-game HUD scheme and the native Input settings tab
-    /// with the current input mode and active controller device ID.
+    /// with the current input mode, devices and player assignments.
     ///
     /// # Safety
     ///
     /// The resolved addresses must belong to the running image. Call on the main thread
     /// while the client's state and input managers are initialized.
-    pub(crate) unsafe fn sync(&mut self, image: &Layout, mode: i32, device: u32) {
+    pub(crate) unsafe fn sync(
+        &mut self,
+        image: &Layout,
+        mode: i32,
+        now: &[SlotFrame; MAX_PADS],
+        p1: Option<u32>,
+        p2: Option<u32>,
+    ) {
         // SAFETY: `image.states` is the client's static state-manager pointer slot.
         let states = unsafe { read_ptr(image.states as *const c_void, 0) };
         if !states.is_null() && (mode == CONTROLLER || mode == WASD || mode == MOUSE) {
@@ -49,7 +75,14 @@ impl Settings {
             // the three function offsets are verified entry points on this build.
             unsafe {
                 let state = read_ptr(states, STATES_IN_GAME_OFFSET);
-                let wanted = if mode == CONTROLLER { device } else { 0 };
+                // Keep the controller HUD while P1 waits for reconnect, even after a zone change.
+                let wanted = if mode == CONTROLLER {
+                    now.iter()
+                        .find(|f| f.id != 0 && Some(f.id) == p1)
+                        .map_or_else(|| self.hud_prompt.max(PROMPTS[0]), |f| f.art)
+                } else {
+                    0
+                };
                 let is_top: unsafe extern "C" fn(*mut c_void) -> bool =
                     mem::transmute(image.is_top_state as *const ());
                 let can_switch: unsafe extern "C" fn(*mut c_void) -> bool =
@@ -101,21 +134,22 @@ impl Settings {
             return;
         }
 
-        if mode == self.last_mode && device == self.last_device {
+        let devices = devices_signature(now, p1, p2);
+        if mode == self.last_mode && devices == self.last_devices {
             return;
         }
         self.last_mode = mode;
-        self.last_device = device;
+        self.last_devices = devices;
 
         // SAFETY: `image.select_row`, `image.refresh_devices`, and `image.refresh_input` match the client's ABI;
         // no Rust references to game objects or `self` are reachable from reentrant `change`.
         unsafe {
             let select_row: unsafe extern "C" fn(*mut c_void, usize) -> bool =
                 mem::transmute(image.select_row as *const ());
-            if device != 0 && mode == CONTROLLER {
-                let refresh_devices: unsafe extern "C" fn(*mut c_void) =
-                    mem::transmute(image.refresh_devices as *const ());
-                refresh_devices(tab);
+            let refresh_devices: unsafe extern "C" fn(*mut c_void) =
+                mem::transmute(image.refresh_devices as *const ());
+            refresh_devices(tab);
+            if mode == CONTROLLER {
                 let _ = select_row(picker, CONTROLLER_ROW);
                 controller_controls(image, tab);
             } else if mode == MOUSE || mode == WASD {
@@ -142,7 +176,7 @@ impl Settings {
     ) {
         // SAFETY: the state is borrowed from the verified client between frames.
         if !unsafe { in_world(image, state) } {
-            self.hud_device = 0;
+            self.hud_prompt = 0;
             return;
         }
         let Some(ui_scheme) = (unsafe { ready_scheme(state) }) else {
@@ -157,15 +191,19 @@ impl Settings {
         } else {
             image.keyboard_handler
         };
-        // SAFETY: Verified `InGameState` holds its active input handler at `IN_GAME_HANDLER_OFFSET`.
-        let handler = unsafe { read_ptr(state, IN_GAME_HANDLER_OFFSET) };
-        let hooked = gamepad
-            && !handler.is_null()
-            && CONTROLLER_JOB
-                .get()
-                .is_some_and(|job| unsafe { read_usize(handler, 0) == job.address_point() });
-        if !hooked && !unsafe { has_type(handler, expected_handler) } {
-            return;
+        // Validate the entire active set before replacing either handler.
+        let count = unsafe { player_count(state) };
+        let mut handlers = [ptr::null_mut(); MAX_LOCAL_PLAYERS];
+        for (i, handler) in handlers[..count].iter_mut().enumerate() {
+            // SAFETY: the verified state owns one handler per local player.
+            *handler = unsafe { player_handler(state, i) };
+            let hooked = gamepad
+                && CONTROLLER_JOB
+                    .get()
+                    .is_some_and(|job| unsafe { has_type(*handler, job.address_point()) });
+            if !hooked && !unsafe { has_type(*handler, expected_handler) } {
+                return;
+            }
         }
 
         if gamepad {
@@ -176,17 +214,21 @@ impl Settings {
         if !unsafe { read_ptr(state, IN_GAME_PENDING_BUILD_OFFSET) }.is_null() {
             return;
         }
-        if !gamepad {
-            self.hud_device = 0;
-        }
-        if gamepad && self.hud_device == 0 {
-            self.hud_device = wanted;
-        }
-        if gamepad == (wanted != 0) && self.hud_device == wanted {
-            if gamepad && !hooked {
-                // SAFETY: the original handler and its settled HUD match the live device.
-                unsafe { install_controller_update(image, handler) };
+        if gamepad {
+            for &handler in &handlers[..count] {
+                // SAFETY: between frame jobs, only replace the verified native table.
+                if unsafe { has_type(handler, image.controller_handler) } {
+                    unsafe { install_controller_update(image, handler) };
+                }
             }
+            if self.hud_prompt == 0 {
+                self.hud_prompt = wanted;
+            }
+        } else {
+            self.hud_prompt = 0;
+        }
+        // A solo scheme build would replace both local players' handlers.
+        if count > 1 || (gamepad == (wanted != 0) && self.hud_prompt == wanted) {
             return;
         }
         // SAFETY: `top` and `can_switch` expect a verified `InGameState` pointer.
@@ -213,7 +255,7 @@ impl Settings {
             write_usize(state, IN_GAME_PENDING_BUILD_OFFSET, future);
             write_f32(state, IN_GAME_DELAY_OFFSET, HUD_REBUILD_DELAY);
         }
-        self.hud_device = wanted;
+        self.hud_prompt = wanted;
     }
 }
 
@@ -224,6 +266,26 @@ unsafe fn in_world(image: &Layout, state: *mut c_void) -> bool {
             && read_u8(state, IN_GAME_READY_OFFSET) != 0
             && !read_ptr(state, IN_GAME_WORLD_OFFSET).is_null()
     }
+}
+
+// SAFETY: the verified state manager is read between frame jobs.
+pub(crate) unsafe fn coop_in_world(image: &Layout) -> bool {
+    unsafe {
+        let states = read_ptr(image.states as *const c_void, 0);
+        if states.is_null() {
+            return false;
+        }
+        let state = read_ptr(states, STATES_IN_GAME_OFFSET);
+        in_world(image, state) && player_count(state) > 1
+    }
+}
+
+unsafe fn player_count(state: *mut c_void) -> usize {
+    unsafe { read_usize(state, IN_GAME_PLAYERS_OFFSET) }.clamp(1, MAX_LOCAL_PLAYERS)
+}
+
+unsafe fn player_handler(state: *mut c_void, i: usize) -> *mut c_void {
+    unsafe { read_ptr(state, IN_GAME_HANDLER_OFFSET + i * IN_GAME_HANDLER_STRIDE) }
 }
 
 // SAFETY: the world owns the UI. The scheme is uninitialized until ready.
@@ -308,13 +370,14 @@ unsafe fn controller_frame(
     top: unsafe extern "C" fn(*mut c_void) -> bool,
     update: impl FnOnce(),
 ) {
-    // SAFETY: the primary input job runs once per frame. The other known
+    // SAFETY: the player input job visits each handler in order. The other known
     // preference readers run outside it (docs/patches.md). Keep no Rust
     // reference to the slot across the native callback.
     unsafe {
         if mode != CONTROLLER
             || !in_world(image, state)
-            || read_ptr(state, IN_GAME_HANDLER_OFFSET) != handler
+            || handler.is_null()
+            || !(0..player_count(state)).any(|i| player_handler(state, i) == handler)
             || !read_ptr(state, IN_GAME_PENDING_BUILD_OFFSET).is_null()
             || ready_scheme(state) != Some(SCHEME_GAMEPAD)
             || !top(state)
@@ -690,34 +753,16 @@ mod tests {
             // Reject a changed slot. The client replaces the handler on a
             // profile switch, and each replacement needs the same callback.
             let mut hud = Settings::default();
-            hud.sync_hud(base, object, DEVICES[0], yes, yes, build);
+            hud.sync_hud(base, object, PROMPTS[0], yes, yes, build);
             assert_eq!(handler, original);
             table[2 + CONTROLLER_UPDATE_SLOT] = base.controller_update;
-            for device in DEVICES {
-                hud.sync_hud(base, object, device, yes, yes, build);
-                write_usize(object, IN_GAME_PENDING_BUILD_OFFSET, 0);
-                handler = original;
-                hud.sync_hud(base, object, device, yes, yes, build);
-                assert_ne!(handler, original);
-                let installed = &*(handler as *const [usize; CONTROLLER_METHODS]);
-                assert_eq!(installed[20], update_controller as *const () as usize);
-                assert_eq!(installed[25], table[2 + 25]);
-                assert_eq!(
-                    (handler as *const usize).sub(2).cast::<[usize; 2]>().read(),
-                    [17, 23]
-                );
-                write_f32(object, IN_GAME_DELAY_OFFSET, 0.);
-                hud.sync_hud(base, object, device, yes, yes, build);
-                assert_eq!(
-                    object.byte_add(IN_GAME_DELAY_OFFSET).cast::<f32>().read(),
-                    HUD_REBUILD_DELAY
-                );
-                // Exercise the installed callback, including any checks before controller_frame.
-                // The scheduler can move the next job to a worker. Jobs never overlap.
-                let run: unsafe extern "C" fn(*mut c_void, *mut c_void, f32) =
-                    mem::transmute(installed[CONTROLLER_UPDATE_SLOT]);
-                let address = pad as usize;
+            // Exercise the installed callback on both scheduling paths. Jobs never overlap.
+            let exercise = |h: *mut c_void| {
+                let address = h as usize;
                 let object_address = object as usize;
+                let installed = read_usize(h, 0) as *const usize;
+                let run: unsafe extern "C" fn(*mut c_void, *mut c_void, f32) =
+                    mem::transmute(installed.add(CONTROLLER_UPDATE_SLOT).read());
                 let invoke = move || {
                     let mut input = (object_address, 0usize);
                     run(address as *mut c_void, (&raw mut input).cast(), 1.0 / 60.0);
@@ -727,7 +772,55 @@ mod tests {
                 assert_eq!(read_usize(object, IN_GAME_SETTINGS_OFFSET), settings);
                 assert_eq!(std::thread::spawn(invoke).join().unwrap(), 1);
                 assert_eq!(read_usize(object, IN_GAME_SETTINGS_OFFSET), settings);
+            };
+            for prompt in PROMPTS {
+                hud.sync_hud(base, object, prompt, yes, yes, build);
+                write_usize(object, IN_GAME_PENDING_BUILD_OFFSET, 0);
+                handler = original;
+                hud.sync_hud(base, object, prompt, yes, yes, build);
+                assert_ne!(handler, original);
+                let installed = &*(handler as *const [usize; CONTROLLER_METHODS]);
+                assert_eq!(installed[20], update_controller as *const () as usize);
+                assert_eq!(installed[25], table[2 + 25]);
+                assert_eq!(
+                    (handler as *const usize).sub(2).cast::<[usize; 2]>().read(),
+                    [17, 23]
+                );
+                write_f32(object, IN_GAME_DELAY_OFFSET, 0.);
+                hud.sync_hud(base, object, prompt, yes, yes, build);
+                assert_eq!(
+                    object.byte_add(IN_GAME_DELAY_OFFSET).cast::<f32>().read(),
+                    HUD_REBUILD_DELAY
+                );
+                exercise(pad);
             }
+            // The same installed callback must accept either player's handler
+            // on both scheduling paths, with no HUD rebuild even on a mode change.
+            let mut second = original;
+            let p2 = (&raw mut second).cast::<c_void>();
+            write_usize(object, IN_GAME_PLAYERS_OFFSET, 2);
+            assert!(coop_in_world(base));
+            handler = original;
+            hud.sync_hud(base, object, 0, yes, yes, build);
+            assert_eq!(handler, original); // incomplete pair
+            write_usize(
+                object,
+                IN_GAME_HANDLER_OFFSET + IN_GAME_HANDLER_STRIDE,
+                p2 as usize,
+            );
+            write_f32(object, IN_GAME_DELAY_OFFSET, 0.);
+            hud.sync_hud(base, object, 0, yes, yes, build);
+            assert_eq!(read_usize(object, IN_GAME_PENDING_BUILD_OFFSET), 0);
+            assert_eq!(
+                object.byte_add(IN_GAME_DELAY_OFFSET).cast::<f32>().read(),
+                HUD_REBUILD_DELAY
+            );
+            assert_ne!(handler, original);
+            assert_eq!(second, handler);
+            exercise(pad);
+            exercise(p2);
+            write_usize(object, IN_GAME_PLAYERS_OFFSET, 1);
+            assert!(!coop_in_world(base));
             MANAGER.store(0, Ordering::Release);
             let passthrough = |mode, handler, top| {
                 let mut calls = 0;
@@ -737,6 +830,7 @@ mod tests {
                 });
                 assert_eq!(calls, 1);
             };
+            passthrough(CONTROLLER, p2, yes);
             passthrough(MOUSE, pad, yes);
             passthrough(WASD, pad, yes);
             passthrough(CONTROLLER, pad, overlay);
@@ -761,14 +855,40 @@ mod tests {
     }
 
     #[test]
+    fn input_tab_tracks_families_and_player_assignments() {
+        let mut now = [SlotFrame::default(); MAX_PADS];
+        let frame = |id, family| {
+            SlotFrame::new(
+                id,
+                crate::pad::PadState {
+                    connected: true,
+                    family,
+                    ..Default::default()
+                },
+            )
+        };
+        now[0] = frame(1, 3);
+        let solo = devices_signature(&now, Some(1), None);
+        now[1] = frame(2, 3);
+        let pair = devices_signature(&now, Some(1), None);
+        assert_ne!(solo, pair);
+        let coop = devices_signature(&now, Some(1), Some(2));
+        assert_ne!(pair, coop);
+        assert_ne!(coop, devices_signature(&now, Some(2), Some(1)));
+        now[1] = frame(2, 0); // same prompt art, different Apple family
+        assert_ne!(coop, devices_signature(&now, Some(1), Some(2)));
+    }
+
+    #[test]
     fn hud_switches_only_when_safe() {
         let mut settings = Settings::default();
-        let mut state = [0u8; IN_GAME_DELAY_OFFSET + size_of::<f32>()];
+        let mut state = [0u8; IN_GAME_PLAYERS_OFFSET + size_of::<usize>()];
         let mut ui = [0u8; UI_READY_OFFSET + 1];
+        let table = [1usize; VTABLE_PREFIX + CONTROLLER_METHODS];
         let image = Layout {
             in_game: 1,
             keyboard_handler: 2,
-            controller_handler: 3,
+            controller_handler: table[VTABLE_PREFIX..].as_ptr() as usize,
             ..Layout::default()
         };
         let mut handler = image.keyboard_handler;

@@ -11,6 +11,10 @@ pub const POE_ENCODING: &str = "v16@0:8";
 
 // Fields relative to their owning objects.
 pub const DEVICE_OFFSET: usize = 0x108; // manager field
+pub(crate) const MANAGER_CONNECT_SIGNAL: usize = 0x08;
+pub(crate) const MANAGER_DISCONNECT_SIGNAL: usize = 0x88;
+pub(crate) const SIGNAL_RECORD_SIZE_SLOT: usize = 2; // vtable + 0x10
+pub(crate) const SIGNAL_RECORD_NOTIFY_SLOT: usize = 4; // vtable + 0x20
 
 // The native keyboard transition checks the current state and auto-detection setting.
 pub(crate) const KEYBOARD_METHOD_OFFSET: usize = 0x58;
@@ -84,15 +88,20 @@ pub(crate) struct OutputMethods {
 pub(crate) struct OutputDevice {
     pub methods: &'static OutputMethods,
     pub gain: f32,
+    pub _pad: u32,
+    pub player: usize,
 }
 
-// The game frees the outer allocation after destroying its outputs and
-// releasing the three resources. Our device lives in the same allocation.
+// The game frees the outer allocation after destroying outputs[1] then outputs[0]
+// and releasing the three resources. Preserve the 0x50-byte native prefix and
+// keep both player devices in the same allocation.
 #[repr(C)]
 pub(crate) struct HapticBackend {
     pub health: [Effect; 3],
-    pub outputs: [*const OutputDevice; 2],
-    pub device: OutputDevice,
+    pub outputs: [*const OutputDevice; MAX_LOCAL_PLAYERS],
+    pub volumes: [f32; 2],
+    pub _reserved: usize,
+    pub devices: [OutputDevice; MAX_LOCAL_PLAYERS],
 }
 
 #[repr(C)]
@@ -106,7 +115,12 @@ pub(crate) struct Asset {
 const _: () = {
     use mem::{offset_of, size_of};
     assert!(size_of::<HapticRow>() == 41 && offset_of!(HapticRow, category) == 25);
-    assert!(offset_of!(HapticBackend, outputs) == 48 && offset_of!(HapticBackend, device) == 64);
+    assert!(offset_of!(OutputDevice, gain) == 8 && offset_of!(OutputDevice, player) == 16);
+    assert!(
+        offset_of!(HapticBackend, outputs) == 48
+            && offset_of!(HapticBackend, volumes) == 64
+            && offset_of!(HapticBackend, devices) == 80
+    );
     assert!(offset_of!(OutputMethods, play) == 32 && offset_of!(OutputMethods, reset) == 56);
     assert!(size_of::<Asset>() == 56 && offset_of!(Asset, message) == 32);
 };
@@ -114,12 +128,14 @@ const _: () = {
 pub const MOUSE: i32 = 1;
 pub const CONTROLLER: i32 = 2;
 pub const WASD: i32 = 4;
-pub const PLAYER: usize = 0;
+pub const MAX_PADS: usize = 8;
+pub const MAX_LOCAL_PLAYERS: usize = 2;
+pub const PLAYER_1: usize = 0;
+pub const PLAYER_2: usize = 1;
 pub const PRESENT: u64 = 1 << 32;
 pub const ACTIVATION: f32 = 0.9;
 
-// Active device and prompt art by Apple profile (generic, DS4, DualSense, Xbox).
-pub const DEVICES: [u32; 4] = [1, 2, 3, 4];
+// Prompt art by Apple profile (generic, DS4, DualSense, Xbox).
 pub const PROMPTS: [u32; 4] = [1, 2, 5, 1];
 // Each client bit in ascending order names a mask of Apple buttons.
 // D-pad, Menu, View (also touchpad), L3/R3, bumpers, A/B/X/Y, triggers.
@@ -147,6 +163,7 @@ pub const LIST_SLOT: usize = 9;
 pub const CONNECTED_SLOT: usize = 10;
 pub const ART_SLOT: usize = 11;
 pub const SAMPLE_SLOT: usize = 12;
+pub const LIGHT_SLOT: usize = 13;
 
 // Apple arm64 C ABI. Large aggregates return indirectly in x8.
 #[repr(C)]
@@ -201,11 +218,13 @@ pub(crate) const PICKER_SIGNAL_INDEX: i32 = 0;
 pub(crate) const STATES_IN_GAME_OFFSET: usize = 0xc8;
 pub(crate) const IN_GAME_UI_OFFSET: usize = 0x2e8;
 pub(crate) const IN_GAME_HANDLER_OFFSET: usize = 0x2f0;
+pub(crate) const IN_GAME_HANDLER_STRIDE: usize = 8;
 pub(crate) const IN_GAME_WORLD_OFFSET: usize = 0x310;
 pub(crate) const IN_GAME_READY_OFFSET: usize = 0x318;
 pub(crate) const IN_GAME_SETTINGS_OFFSET: usize = 0x4b0;
 pub(crate) const IN_GAME_PENDING_BUILD_OFFSET: usize = 0x4b8;
 pub(crate) const IN_GAME_DELAY_OFFSET: usize = 0x4f8;
+pub(crate) const IN_GAME_PLAYERS_OFFSET: usize = 0x5a0;
 pub(crate) const UI_SCHEME_OFFSET: usize = 0x5b0;
 pub(crate) const UI_READY_OFFSET: usize = 0x5b1;
 pub(crate) const HUD_REBUILD_DELAY: f32 = 4.0;

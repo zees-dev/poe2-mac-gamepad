@@ -23,9 +23,16 @@ typedef struct {
     bool restart;
 } Channel;
 
-static __weak GCController *pad; // Pad.m retains connected devices
-static Channel channels[2];
-static bool stereo;
+enum { kMaxPlayers = 2 };
+
+// One independent engine pool per player.
+typedef struct {
+    __weak GCController *pad; // Pad.m retains connected devices
+    Channel channels[2];
+    bool stereo;
+} Slot;
+
+static Slot slots[kMaxPlayers];
 
 static void OnMain(dispatch_block_t block) {
     if (NSThread.isMainThread) block();
@@ -123,9 +130,13 @@ static void PlayChannel(Channel *ch, NSNumber *event, NSArray *events,
     }
 }
 
-bool PadHaptics(const void *controller) {
+// Each player owns its controller, engines, pending loops and retries.
+bool PadHaptics(size_t player, const void *controller) {
+    if (player >= kMaxPlayers) return false;
+    Slot *s = &slots[player];
+    Channel *channels = s->channels;
     GCController *next = (__bridge GCController *)controller;
-    if (next != pad || (!next && (channels[0].engine || channels[1].engine))) {
+    if (next != s->pad || (!next && (channels[0].engine || channels[1].engine))) {
         for (Channel *ch = channels; ch < channels + 2; ch++) {
             ch->generation++;
             ch->ready = 0;
@@ -133,7 +144,7 @@ bool PadHaptics(const void *controller) {
             [ch->engine stopWithCompletionHandler:nil];
             ch->engine = nil;
         }
-        pad = next;
+        s->pad = next;
         GCDeviceHaptics *haptics = next.haptics;
         NSSet *supported = haptics.supportedLocalities;
         if ([supported containsObject:GCHapticsLocalityLeftHandle] &&
@@ -141,8 +152,8 @@ bool PadHaptics(const void *controller) {
             channels[0].engine = [haptics createEngineWithLocality:GCHapticsLocalityLeftHandle];
             channels[1].engine = [haptics createEngineWithLocality:GCHapticsLocalityRightHandle];
         }
-        stereo = channels[0].engine && channels[1].engine;
-        if (!stereo) {
+        s->stereo = channels[0].engine && channels[1].engine;
+        if (!s->stereo) {
             channels[0].engine = [haptics createEngineWithLocality:GCHapticsLocalityDefault];
             channels[1].engine = nil;
         }
@@ -171,57 +182,62 @@ bool PadHaptics(const void *controller) {
     return channels[0].engine || channels[1].engine;
 }
 
-static CHHapticDynamicParameter *Gain(int side, float intensity, float pan) {
+static CHHapticDynamicParameter *Gain(const Slot *s, int side, float intensity, float pan) {
     float value = fminf(1, fmaxf(0, intensity));
-    if (stereo) value *= fminf(1, fmaxf(0, 1 + (side ? pan : -pan)));
+    if (s->stereo) value *= fminf(1, fmaxf(0, 1 + (side ? pan : -pan)));
     return [[CHHapticDynamicParameter alloc]
         initWithParameterID:CHHapticDynamicParameterIDHapticIntensityControl value:value relativeTime:0];
 }
 
-void PadStopEffect(uintptr_t key) {
-    if (!NSThread.isMainThread) return;
+void PadStopEffect(size_t player, uintptr_t key) {
+    if (player >= kMaxPlayers || !NSThread.isMainThread) return;
+    Channel *channels = slots[player].channels;
     for (Channel *ch = channels; ch < channels + 2; ch++) {
         if (key) Cancel(ch, @(key));
         else Clear(ch, false);
     }
 }
 
-void PadUpdate(uintptr_t key, float intensity, float pan) {
-    if (!NSThread.isMainThread || !pad || (NSApp && !NSApp.active)) return;
-    for (int side = 0; side < (stereo ? 2 : 1); side++) {
-        Channel *ch = &channels[side];
+void PadUpdate(size_t player, uintptr_t key, float intensity, float pan) {
+    if (player >= kMaxPlayers) return;
+    Slot *s = &slots[player];
+    if (!NSThread.isMainThread || !s->pad || (NSApp && !NSApp.active)) return;
+    for (int side = 0; side < (s->stereo ? 2 : 1); side++) {
+        Channel *ch = &s->channels[side];
         if (ch->pending[@(key)]) {
-            ch->pending[@(key)].gain = Gain(side, intensity, pan);
+            ch->pending[@(key)].gain = Gain(s, side, intensity, pan);
             continue;
         }
-        Player player = ch->players[@(key)];
-        if (!player || ch->ready != ch->generation) continue;
+        Player effect = ch->players[@(key)];
+        if (!effect || ch->ready != ch->generation) continue;
         NSError *error = nil;
-        if (![player sendParameters:@[Gain(side, intensity, pan)] atTime:CHHapticTimeImmediate error:&error])
+        if (![effect sendParameters:@[Gain(s, side, intensity, pan)] atTime:CHHapticTimeImmediate error:&error])
             PlaybackError(ch, ch->generation, error);
     }
 }
 
 // Rust lends interleaved unit peaks. Preserve silent intervals and the full loop length.
-void PadPlay(const void *controller, uintptr_t key, const float *levels, size_t count,
+void PadPlay(size_t player, const void *controller, uintptr_t key, const float *levels, size_t count,
              double duration, bool looping, float intensity, float pan) {
-    if (!NSThread.isMainThread || !controller || controller != (__bridge const void *)pad ||
+    if (player >= kMaxPlayers) return;
+    Slot *s = &slots[player];
+    if (!NSThread.isMainThread || !controller || controller != (__bridge const void *)s->pad ||
         (NSApp && !NSApp.active) || !key || !count || !isfinite(intensity) || !isfinite(pan)) return;
     NSNumber *event = @(key);
-    for (int side = 0; side < (stereo ? 2 : 1); side++) {
-        Channel *ch = &channels[side];
+    for (int side = 0; side < (s->stereo ? 2 : 1); side++) {
+        Channel *ch = &s->channels[side];
         uint64_t token = ch->generation;
         if (!ch->engine || (ch->ready != token && !looping)) continue;
         Cancel(ch, event);
         NSMutableArray *events = [NSMutableArray arrayWithCapacity:count];
         for (size_t i = 0; i < count; i++) {
-            float peak = stereo ? levels[2*i + side] : fmaxf(levels[2*i], levels[2*i + 1]);
+            float peak = s->stereo ? levels[2*i + side] : fmaxf(levels[2*i], levels[2*i + 1]);
             CHHapticEventParameter *level = [[CHHapticEventParameter alloc]
                 initWithParameterID:CHHapticEventParameterIDHapticIntensity value:peak];
             [events addObject:[[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticContinuous
                 parameters:@[level] relativeTime:duration * i / count duration:duration / count]];
         }
-        CHHapticDynamicParameter *gain = Gain(side, intensity, pan);
+        CHHapticDynamicParameter *gain = Gain(s, side, intensity, pan);
         if (ch->ready == token) {
             PlayChannel(ch, event, events, gain, looping);
         } else if (looping && token == ch->generation) {

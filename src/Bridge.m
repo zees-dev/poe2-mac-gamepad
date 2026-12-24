@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <mach-o/dyld.h>
 #import <objc/runtime.h>
+#include "Alloc.h"
 #include "Pad.h"
 #include "Patch.h"
 
@@ -32,6 +33,7 @@ static void frame(id object, SEL selector) {
         bool pressed = keyPressed;
         keyPressed = false;
         pg_frame(NSApp.active, pressed);
+        AllocReport();
     }
     updateClient(object, selector);
 }

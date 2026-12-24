@@ -125,14 +125,17 @@ impl Layout {
             i.table(i.find(0x7d2eac047399e8a6)? + 0x14, CONTROLLER_METHODS + 1)?;
         let controller_update = i.slot(controller_handler + 8 * CONTROLLER_UPDATE_SLOT)?;
         i.check(controller_update, 0xd32f9d9af5cee0c7)
-            .or_else(|| i.check(controller_update, 0x388f59a53122210f))?;
+            .or_else(|| i.check(controller_update, 0x388f59a53122210f))
+            .or_else(|| i.check(controller_update, 0x745acc90bd081da9))?; // build 334949
         if i.slot(controller_handler.checked_sub(8 * VTABLE_PREFIX)?)? != 0
             || i.slot(controller_handler + 8 * CONTROLLER_METHODS)? != 0
         {
             return None;
         }
         i.find(0x896e7e75fbc90e04)?; // player input job
-        let dispatch = i.find(0xafa5747d37a52d0d)?;
+        let dispatch = i
+            .find(0xafa5747d37a52d0d)
+            .or_else(|| i.find(0xa1e2724caa11ed0d))?; // build 334949
         method(dispatch + 0x190, 0x9c91b93b36437bb1)?; // layout transition check
 
         let tab = i.find(0xf37391051ca6b8b0)?;
@@ -148,7 +151,16 @@ impl Layout {
         }
         let get_signal = i.branch(tab + 0x9ac)?;
         i.check(get_signal, 0xf60a880eb12f9eef)
-            .or_else(|| i.check(get_signal, 0x1e8e317c83302eef))?;
+            .or_else(|| i.check(get_signal, 0x1e8e317c83302eef))
+            .or_else(|| i.check(get_signal, 0xa23f86fca4660eef))?; // build 334949
+
+        // Build 334949 only moved virtual slots here and grew an unrelated object.
+        let in_game = i
+            .find(0xc80e8408f3566533)
+            .or_else(|| i.find(0x5c9da639519dd633))?;
+        let can_switch_scheme = i
+            .find(0xbad8bd17f7c7e3df)
+            .or_else(|| i.find(0x4f8d6469d47187df))?;
 
         let free = 0xbb625c4ad52deb7d;
         Some(Self {
@@ -170,12 +182,12 @@ impl Layout {
             client_methods,
             return_to_keyboard: leave,
             states: i.global(i.find(0xa7be201afa439151)? + 0x14, 8)?,
-            in_game: i.table(i.find(0xc80e8408f3566533)? + 0x2c, 1)?,
+            in_game: i.table(in_game + 0x2c, 1)?,
             keyboard_handler: i.table(i.find(0xaea070c3a3e04502)? + 0x14, 1)?,
             controller_handler,
             controller_update,
             is_top_state: method(dispatch + 0x184, 0x62df603175c40521)?,
-            can_switch_scheme: i.find(0xbad8bd17f7c7e3df)?,
+            can_switch_scheme,
             build_scheme: i.find(0xd629cc8f24d3c930)?,
             tab_listener: i.table(tab + 0x25d4, 5)?,
             input_tab: i.table(tab + 0x50, 1)?,

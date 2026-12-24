@@ -21,7 +21,7 @@ $(PATCH): src/patch.rs tools/identity.rs | $(OUT)
 $(CORE): Cargo.toml Cargo.lock $(wildcard src/*.rs) Makefile | $(OUT)
 	cargo rustc --locked --offline --release --lib -- --remap-path-prefix="$$(rustc --print sysroot)=/rust"
 
-$(LIB): src/Bridge.m src/Haptics.m src/Pad.m src/Pad.h $(CORE) $(PATCH) | $(OUT)
+$(LIB): src/Alloc.m src/Bridge.m src/Haptics.m src/Pad.m src/Pad.h src/Alloc.h $(CORE) $(PATCH) | $(OUT)
 	$(CC) $(OBJC) -framework AppKit -framework CoreHaptics -fvisibility=hidden -dynamiclib -Wl,-install_name,@rpath/PoE2Gamepad.dylib -Wl,-S,-dead_strip,-no_exported_symbols $(filter %.m,$^) $(CORE) -o $@
 	codesign --verify $@
 
@@ -34,11 +34,17 @@ $(OUT)/pad-tests $(OUT)/smoke: src/Pad.m src/Pad.h tests/PadTests.m $(CORE) | $(
 	$(CC) $(OBJC) $(if $(filter $(OUT)/pad-tests,$@),-DPAD_TESTING) -Wl,-dead_strip $(filter %.m,$^) $(CORE) -o $@
 $(OUT)/haptics-tests: tests/HapticsTests.m src/Haptics.m | $(OUT)
 	$(CC) $(OBJC) -framework AppKit -framework CoreHaptics $^ -o $@
-test: $(OUT)/pad-tests $(OUT)/smoke $(OUT)/haptics-tests
+# Signed like the client: hardened runtime with the same two entitlements.
+$(OUT)/alloc-tests: tests/AllocTests.m tests/game.entitlements | $(OUT)
+	$(CC) $(OBJC) $< -o $@
+	codesign -f -s - -o runtime --entitlements tests/game.entitlements $@
+test: $(OUT)/pad-tests $(OUT)/smoke $(OUT)/haptics-tests $(OUT)/alloc-tests $(LIB)
 	cargo test --locked --offline --lib
 	$(OUT)/pad-tests
 	$(OUT)/smoke
 	$(OUT)/haptics-tests
+	$(OUT)/alloc-tests 0
+	DYLD_INSERT_LIBRARIES=$(abspath $(LIB)) $(OUT)/alloc-tests 1
 
 $(OUT)/check-client: tools/Check.m launcher/Game.m launcher/Game.h $(PATCH) | $(OUT)
 	$(CC) $(APP_FLAGS) $(filter %.m,$^) -o $@

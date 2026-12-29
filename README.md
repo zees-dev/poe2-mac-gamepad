@@ -101,7 +101,7 @@ We tested one physical controller in several modes and simulated additional cont
 | Switch Pro | Xbox layout |
 | Generic Bluetooth | Xbox layout |
 
-**Vibration** is experimental. The game chooses the effects and applies your settings in **Options → Input** for each player independently. The [add-on](src/haptics.rs) translates the game’s own vibration patterns for [compatible Mac controllers](src/Haptics.m). Effects requested in keyboard mode or while the game is in the background are skipped. Physical feedback and Windows parity remain unverified.
+**Vibration** is experimental. The game chooses the effects and applies your settings in **Options → Input** for each player independently. The [add-on](src/haptics.rs) translates the game’s own vibration patterns for [compatible Mac controllers](src/Haptics.m). Effects requested in keyboard mode or while the game is in the background are skipped. We measured physical vibration from the add-on on one controller in DualShock 4 mode, outside the game. The feel during play and Windows parity remain unverified.
 
 **Local co-op (P1 and P2):** Connect two or more controllers of any supported type (for example DualSense and Xbox together). On Character Select, press any button on an unassigned controller to join as **P2** with its own prompts, independent Core Haptics and player lightbar color (gold for P1, cyan for P2 on supported pads). Keyboard return pauses while P2 is joined and resumes automatically once the game returns to solo play.
 

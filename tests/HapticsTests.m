@@ -3,21 +3,26 @@
 #import <CoreHaptics/CoreHaptics.h>
 #import <GameController/GameController.h>
 #include <assert.h>
+#include <time.h>
 
 extern bool PadHaptics(size_t, const void *);
 extern void PadPlay(size_t, const void *, uintptr_t, const float *, size_t, double, bool, float, float);
 extern void PadUpdate(size_t, uintptr_t, float, float);
 extern void PadStopEffect(size_t, uintptr_t);
 
+// Replaces the system clock for Haptics.m, so a test can reach the end of an effect.
+static uint64_t now = NSEC_PER_SEC;
+uint64_t clock_gettime_nsec_np(clockid_t clock) { (void)clock; return now; }
+
 @interface RecordingPad : NSObject
-@property BOOL playsHapticsOnly, loopEnabled, mono;
+@property BOOL playsHapticsOnly, mono;
 @property(strong) RecordingPad *right;
-@property double loopEnd;
+@property double duration;
+@property float gain;
 @property unsigned starts, cancels, updates;
 @property(copy) CHHapticCompletionHandler ready;
 @property(copy) CHHapticEngineStoppedHandler stoppedHandler;
 @property(copy) CHHapticEngineResetHandler resetHandler;
-@property(copy) CHHapticAdvancedPatternPlayerCompletionHandler completionHandler;
 @end
 
 @implementation RecordingPad
@@ -33,9 +38,14 @@ extern void PadStopEffect(size_t, uintptr_t);
 }
 - (void)startWithCompletionHandler:(CHHapticCompletionHandler)ready { self.ready = ready; }
 - (void)stopWithCompletionHandler:(CHHapticCompletionHandler)done { if (done) done(nil); }
-- (id)createAdvancedPlayerWithPattern:(CHHapticPattern *)pattern error:(NSError **)error {
-    (void)error;
-    assert(pattern.duration > 0);
+// macOS 27.3 rejects advanced players, so only the plain one exists here.
+- (id)createPlayerWithPattern:(CHHapticPattern *)pattern error:(NSError **)error {
+    NSArray *items = [pattern exportDictionaryAndReturnError:error][CHHapticPatternKeyPattern];
+    for (NSDictionary *item in items) {
+        NSDictionary *parameter = item[CHHapticPatternKeyParameter];
+        if (parameter) self.gain = [parameter[CHHapticPatternKeyParameterValue] floatValue];
+    }
+    self.duration = pattern.duration;
     return self;
 }
 - (BOOL)startAtTime:(double)time error:(NSError **)error {
@@ -86,8 +96,8 @@ int main(void) {
         a.right.ready(nil);
         b.ready(nil);
         assert(PadHaptics(0, ha) && PadHaptics(1, hb));
-        assert(a.right.starts == 1 && a.right.loopEnabled && a.starts == 0);
-        assert(b.starts == 2 && b.loopEnabled); // both of player 1's loops
+        assert(a.right.starts == 1 && a.right.duration > .9 && a.starts == 0);
+        assert(b.starts == 2 && b.duration > .9); // both of player 1's loops
 
         PadUpdate(1, 1, .5f, 0);
         assert(b.updates == 1 && a.updates == 0 && a.right.updates == 0);
@@ -107,10 +117,22 @@ int main(void) {
 
         a.ready(nil);
         assert(PadHaptics(0, ha));
-        assert(a.starts == 1 && a.loopEnabled);
+        assert(a.starts == 1 && a.duration > .9);
+
+        // A finished loop starts again at its latest strength. A finished tap does not.
+        PadPlay(0, ha, 3, peaks, 1, .02, false, 1, 0);
+        assert(a.starts == 2 && a.duration < .1);
+        PadUpdate(0, 1, .25f, 0);
+        assert(PadHaptics(0, ha));
+        assert(a.starts == 2);
+        now += 2 * NSEC_PER_SEC;
+        assert(PadHaptics(0, ha));
+        assert(a.starts == 3 && a.duration > .9 && a.gain == .25f);
+        PadStopEffect(0, 3);
+        assert(a.cancels == 0 && a.right.cancels == 0);
         PadStopEffect(0, 1);
-        assert(a.cancels == 1 && a.right.cancels == 1 && a.right.starts == 1);
+        assert(a.cancels == 1 && a.right.cancels == 1 && a.right.starts == 3);
         assert(!PadHaptics(0, NULL));
     }
-    puts("PASS: each player's still-active loops start when its own controller is ready");
+    puts("PASS: each player's active loops start when its own controller is ready, and repeat until stopped");
 }

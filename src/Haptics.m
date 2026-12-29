@@ -5,18 +5,22 @@
 #include <stdatomic.h>
 #include <time.h>
 
-typedef id<CHHapticAdvancedPatternPlayer> Player;
-@interface PGHapticLoop : NSObject
+// macOS 27.3 drops the engine's connection when it loads an advanced player.
+// Plain players still work, but cannot loop or report when they finish.
+@interface PGEffect : NSObject
 @property(nonatomic, strong) NSArray<CHHapticEvent *> *events;
 @property(nonatomic, strong) CHHapticDynamicParameter *gain;
+@property(nonatomic, strong) id<CHHapticPatternPlayer> player;
+@property(nonatomic) uint64_t end;
+@property(nonatomic) bool looping;
 @end
-@implementation PGHapticLoop
+@implementation PGEffect
 @end
 
 typedef struct {
-    NSMutableDictionary<NSNumber *, PGHapticLoop *> *pending;
+    NSMutableDictionary<NSNumber *, PGEffect *> *pending;
     CHHapticEngine *engine;
-    NSMutableDictionary<NSNumber *, Player> *players;
+    NSMutableDictionary<NSNumber *, PGEffect *> *playing;
     uint64_t generation, startedAt;
     _Atomic uint64_t ready;
     unsigned retries;
@@ -41,14 +45,14 @@ static void OnMain(dispatch_block_t block) {
 
 static void Cancel(Channel *ch, NSNumber *key) {
     [ch->pending removeObjectForKey:key];
-    Player player = ch->players[key];
-    [ch->players removeObjectForKey:key];
-    [player cancelAndReturnError:nil];
+    PGEffect *effect = ch->playing[key];
+    [ch->playing removeObjectForKey:key];
+    [effect.player cancelAndReturnError:nil];
 }
 
 static void Clear(Channel *ch, bool keepPending) {
     if (!keepPending) [ch->pending removeAllObjects];
-    for (NSNumber *key in ch->players.allKeys) Cancel(ch, key);
+    for (NSNumber *key in ch->playing.allKeys) Cancel(ch, key);
 }
 
 // Only the ready token is shared. A late callback must never affect a new pad.
@@ -100,32 +104,22 @@ static void Start(Channel *ch) {
     }];
 }
 
-static void PlayChannel(Channel *ch, NSNumber *event, NSArray *events,
-                        CHHapticDynamicParameter *gain, bool looping) {
+static void PlayChannel(Channel *ch, NSNumber *key, PGEffect *effect) {
     uint64_t token = ch->generation;
-    CHHapticPattern *pattern = [[CHHapticPattern alloc] initWithEvents:events
-        parameters:@[gain] error:nil];
+    CHHapticPattern *pattern = [[CHHapticPattern alloc] initWithEvents:effect.events
+        parameters:@[effect.gain] error:nil];
     if (!pattern) return;
     NSError *error = nil;
-    Player player = [ch->engine createAdvancedPlayerWithPattern:pattern error:&error];
-    if (!player || ch->ready != token) {
+    effect.player = [ch->engine createPlayerWithPattern:pattern error:&error];
+    if (!effect.player || ch->ready != token) {
         PlaybackError(ch, token, error);
         return;
     }
-    player.loopEnabled = looping;
-    if (looping) player.loopEnd = pattern.duration;
-    __weak Player current = player;
-    player.completionHandler = ^(NSError *failure) {
-        OnMain(^{
-            if (token != ch->generation || !current || ch->players[event] != current) return;
-            [ch->players removeObjectForKey:event];
-            PlaybackError(ch, token, failure);
-        });
-    };
-    ch->players[event] = player;
-    if ([player startAtTime:CHHapticTimeImmediate error:&error]) ch->retries = 0;
+    effect.end = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + (uint64_t)(pattern.duration * NSEC_PER_SEC);
+    ch->playing[key] = effect;
+    if ([effect.player startAtTime:CHHapticTimeImmediate error:&error]) ch->retries = 0;
     else {
-        [ch->players removeObjectForKey:event];
+        [ch->playing removeObjectForKey:key];
         PlaybackError(ch, token, error);
     }
 }
@@ -161,7 +155,10 @@ bool PadHaptics(size_t player, const void *controller) {
             ch->retries = 0;
             ch->restart = ch->engine != nil;
             ch->engine.playsHapticsOnly = YES;
-            if (ch->engine && !ch->players) ch->players = [NSMutableDictionary dictionary];
+            if (ch->engine && !ch->playing) {
+                ch->playing = [NSMutableDictionary dictionary];
+                ch->pending = [NSMutableDictionary dictionary];
+            }
         }
     } else {
         for (Channel *ch = channels; ch < channels + 2; ch++)
@@ -170,13 +167,20 @@ bool PadHaptics(size_t player, const void *controller) {
     for (Channel *ch = channels; ch < channels + 2; ch++)
         if (ch->restart) Start(ch);
     for (Channel *ch = channels; ch < channels + 2; ch++) {
-        if (!ch->pending.count || ch->ready != ch->generation || (NSApp && !NSApp.active)) continue;
-        for (NSNumber *event in ch->pending.allKeys) {
-            PGHapticLoop *loop = ch->pending[event];
+        if (!ch->engine || ch->ready != ch->generation || (NSApp && !NSApp.active)) continue;
+        uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+        for (NSNumber *key in ch->playing.allKeys) {
+            PGEffect *effect = ch->playing[key];
+            if (now < effect.end) continue;
+            [ch->playing removeObjectForKey:key];
+            if (effect.looping) ch->pending[key] = effect;
+        }
+        for (NSNumber *key in ch->pending.allKeys) {
+            PGEffect *loop = ch->pending[key];
             if (!loop) break;
-            PlayChannel(ch, event, loop.events, loop.gain, true);
+            PlayChannel(ch, key, loop);
             if (ch->restart) break;
-            [ch->pending removeObjectForKey:event];
+            [ch->pending removeObjectForKey:key];
         }
     }
     return channels[0].engine || channels[1].engine;
@@ -204,14 +208,12 @@ void PadUpdate(size_t player, uintptr_t key, float intensity, float pan) {
     if (!NSThread.isMainThread || !s->pad || (NSApp && !NSApp.active)) return;
     for (int side = 0; side < (s->stereo ? 2 : 1); side++) {
         Channel *ch = &s->channels[side];
-        if (ch->pending[@(key)]) {
-            ch->pending[@(key)].gain = Gain(s, side, intensity, pan);
-            continue;
-        }
-        Player effect = ch->players[@(key)];
-        if (!effect || ch->ready != ch->generation) continue;
+        PGEffect *effect = ch->pending[@(key)] ?: ch->playing[@(key)];
+        if (!effect) continue;
+        effect.gain = Gain(s, side, intensity, pan);
+        if (ch->pending[@(key)] || ch->ready != ch->generation) continue;
         NSError *error = nil;
-        if (![effect sendParameters:@[Gain(s, side, intensity, pan)] atTime:CHHapticTimeImmediate error:&error])
+        if (![effect.player sendParameters:@[effect.gain] atTime:CHHapticTimeImmediate error:&error])
             PlaybackError(ch, ch->generation, error);
     }
 }
@@ -223,30 +225,28 @@ void PadPlay(size_t player, const void *controller, uintptr_t key, const float *
     Slot *s = &slots[player];
     if (!NSThread.isMainThread || !controller || controller != (__bridge const void *)s->pad ||
         (NSApp && !NSApp.active) || !key || !count || !isfinite(intensity) || !isfinite(pan)) return;
-    NSNumber *event = @(key);
+    // Unroll short loops to about a second. Longer patterns take milliseconds to load.
+    size_t repeats = looping ? 1 + 49 / count : 1;
     for (int side = 0; side < (s->stereo ? 2 : 1); side++) {
         Channel *ch = &s->channels[side];
         uint64_t token = ch->generation;
         if (!ch->engine || (ch->ready != token && !looping)) continue;
-        Cancel(ch, event);
-        NSMutableArray *events = [NSMutableArray arrayWithCapacity:count];
-        for (size_t i = 0; i < count; i++) {
-            float peak = s->stereo ? levels[2*i + side] : fmaxf(levels[2*i], levels[2*i + 1]);
+        Cancel(ch, @(key));
+        NSMutableArray *events = [NSMutableArray arrayWithCapacity:count * repeats];
+        for (size_t i = 0; i < count * repeats; i++) {
+            const float *pair = &levels[2 * (i % count)];
+            float peak = s->stereo ? pair[side] : fmaxf(pair[0], pair[1]);
             CHHapticEventParameter *level = [[CHHapticEventParameter alloc]
                 initWithParameterID:CHHapticEventParameterIDHapticIntensity value:peak];
             [events addObject:[[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticContinuous
                 parameters:@[level] relativeTime:duration * i / count duration:duration / count]];
         }
-        CHHapticDynamicParameter *gain = Gain(s, side, intensity, pan);
-        if (ch->ready == token) {
-            PlayChannel(ch, event, events, gain, looping);
-        } else if (looping && token == ch->generation) {
-            // A sustained request stays active until stopped. Never replay a missed tap.
-            if (!ch->pending) ch->pending = [NSMutableDictionary dictionary];
-            PGHapticLoop *loop = [PGHapticLoop new];
-            loop.events = events;
-            loop.gain = gain;
-            ch->pending[event] = loop;
-        }
+        PGEffect *effect = [PGEffect new];
+        effect.events = events;
+        effect.gain = Gain(s, side, intensity, pan);
+        effect.looping = looping;
+        // A sustained request stays active until stopped. Never replay a missed tap.
+        if (ch->ready == token) PlayChannel(ch, @(key), effect);
+        else if (looping && token == ch->generation) ch->pending[@(key)] = effect;
     }
 }

@@ -119,8 +119,8 @@ impl Layout {
         i.find(0x0043ab6be64636f4)?;
         i.find(0xcfe9556949390b0e)?;
 
-        // The controller update gained one argument setup inside a helper
-        // call. Both implementations have the same external calling convention.
+        // The controller update gained one argument setup inside a helper call,
+        // then camera targeting. All three share one external calling convention.
         let controller_handler =
             i.table(i.find(0x7d2eac047399e8a6)? + 0x14, CONTROLLER_METHODS + 1)?;
         let controller_update = i.slot(controller_handler + 8 * CONTROLLER_UPDATE_SLOT)?;
